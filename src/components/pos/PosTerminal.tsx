@@ -1001,7 +1001,7 @@ export function PosTerminal({
             variant="panel"
             as="aside"
             aria-label="Current bill drawer"
-            className="flex min-w-0 flex-col gap-5 p-5 sm:p-6 lg:sticky lg:top-[108px]"
+            className="flex min-w-0 flex-col gap-5 p-5 sm:p-6 lg:sticky lg:top-[126px]"
           >
             {/* Drawer Header */}
             <div className="flex items-center justify-between gap-3 border-b border-slate-900/8 pb-4">
