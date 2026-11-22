@@ -1,0 +1,274 @@
+@import "tailwindcss";
+@import "../styles/tokens.css";
+
+@theme inline {
+  --color-background: var(--bg-canvas);
+  --color-foreground: var(--text-primary);
+  --color-ink: var(--text-primary);
+  --color-ink-strong: var(--text-strong-muted);
+  --color-ink-secondary: var(--text-secondary);
+  --color-ink-muted: var(--text-muted);
+  --color-emerald-brand: var(--accent-emerald);
+  --color-emerald-hover: var(--accent-emerald-hover);
+  --color-emerald-bright: var(--accent-emerald-bright);
+  --color-sky-brand: var(--accent-sky);
+  --font-sans: var(--font-plus-jakarta-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background: var(--bg-mesh);
+    background-color: var(--bg-canvas);
+    background-attachment: fixed;
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
+
+  ::selection {
+    background: rgba(15, 118, 110, 0.16);
+    color: var(--text-primary);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-sky);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  a[href],
+  [role="button"]:not([aria-disabled="true"]),
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+/* === AMBIENT CLINICAL MESH BACKDROP === */
+.ambient-clinical-bg {
+  background: var(--bg-mesh);
+  background-color: var(--bg-canvas);
+}
+
+/* === FROSTED GLASS PRIMITIVES === */
+.glass-panel {
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--glass-border-strong);
+  box-shadow:
+    var(--glass-specular-strong),
+    var(--glass-shadow-lg),
+    0 0 0 1px var(--glass-border-hairline);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  backdrop-filter: blur(22px) saturate(170%);
+}
+
+.glass-card {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    var(--glass-specular),
+    var(--glass-shadow),
+    0 0 0 1px var(--glass-border-hairline);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+}
+
+.glass-pill {
+  background: var(--glass-bg-subtle);
+  border: 1px solid var(--glass-border-subtle);
+  box-shadow:
+    var(--glass-specular),
+    var(--glass-shadow-sm),
+    0 0 0 1px var(--glass-border-hairline);
+  -webkit-backdrop-filter: blur(12px) saturate(145%);
+  backdrop-filter: blur(12px) saturate(145%);
+}
+
+/* === TYPOGRAPHY HELPERS === */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* === CUSTOM SUBTLE SCROLLBAR === */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(15, 23, 42, 0.16) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.16);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(15, 23, 42, 0.28);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+/* === NATIVE TOP-LAYER MODAL DIALOGS === */
+dialog.medpulse-dialog {
+  padding: 0;
+  margin: auto;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  max-width: calc(100vw - 2rem);
+  max-height: calc(100dvh - 2rem);
+  overflow: visible;
+  opacity: 0;
+  transform: translateY(6px) scale(0.97);
+  transition:
+    opacity var(--duration-base) var(--ease-out),
+    transform var(--duration-base) var(--ease-out),
+    overlay var(--duration-base) allow-discrete,
+    display var(--duration-base) allow-discrete;
+}
+
+dialog.medpulse-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+@starting-style {
+  dialog.medpulse-dialog[open] {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+}
+
+dialog.medpulse-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.medpulse-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.36);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  overscroll-behavior: contain;
+  opacity: 0;
+  transition:
+    opacity var(--duration-base) var(--ease-out),
+    overlay var(--duration-base) allow-discrete,
+    display var(--duration-base) allow-discrete;
+}
+
+dialog.medpulse-dialog[open]::backdrop {
+  opacity: 1;
+}
+
+@starting-style {
+  dialog.medpulse-dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+/* === REDUCED MOTION ACCESSIBILITY === */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* === 80MM THERMAL RECEIPT PRINT RULES === */
+@media print {
+  @page {
+    size: 80mm auto;
+    margin: 4mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #000000 !important;
+    width: 80mm !important;
+    min-height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  body * {
+    visibility: hidden;
+  }
+
+  dialog.medpulse-dialog[open] {
+    position: static !important;
+    inset: auto !important;
+    width: 72mm !important;
+    max-width: 72mm !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    border: none !important;
+    box-shadow: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+
+  dialog.medpulse-dialog::backdrop {
+    display: none !important;
+    background: transparent !important;
+  }
+
+  #thermal-receipt-print,
+  #thermal-receipt-print * {
+    visibility: visible !important;
+  }
+
+  #thermal-receipt-print {
+    position: static !important;
+    width: 72mm !important;
+    max-width: 72mm !important;
+    margin: 0 !important;
+    padding: 2mm 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    font-size: 11px !important;
+    line-height: 1.38 !important;
+  }
+
+  #thermal-receipt-print .tabular-nums {
+    font-variant-numeric: tabular-nums !important;
+  }
+}

@@ -1,0 +1,71 @@
+:root {
+  /* === AMBIENT CLINICAL CANVAS === */
+  --bg-canvas: #f0f9fb;
+  --bg-cyan: #eaf6fa;
+  --bg-mint: #ecfdf5;
+  --bg-sky: #e0f2fe;
+  --bg-mesh:
+    radial-gradient(62% 58% at 10% 8%, rgba(224, 242, 254, 0.92) 0%, rgba(224, 242, 254, 0) 68%),
+    radial-gradient(56% 52% at 92% 12%, rgba(236, 253, 245, 0.95) 0%, rgba(236, 253, 245, 0) 66%),
+    radial-gradient(60% 56% at 78% 88%, rgba(234, 246, 250, 0.95) 0%, rgba(234, 246, 250, 0) 70%),
+    radial-gradient(50% 48% at 18% 84%, rgba(209, 250, 229, 0.5) 0%, rgba(209, 250, 229, 0) 66%),
+    linear-gradient(155deg, #eaf6fa 0%, #f4fbfd 46%, #ecfdf5 100%);
+
+  /* === FROSTED GLASS SURFACES === */
+  --glass-bg-subtle: rgba(255, 255, 255, 0.68);
+  --glass-bg: rgba(255, 255, 255, 0.78);
+  --glass-bg-strong: rgba(255, 255, 255, 0.86);
+
+  --glass-border-subtle: rgba(255, 255, 255, 0.78);
+  --glass-border: rgba(255, 255, 255, 0.85);
+  --glass-border-strong: rgba(255, 255, 255, 0.94);
+  --glass-border-hairline: rgba(15, 23, 42, 0.06);
+
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --glass-specular-strong: inset 0 1px 0 rgba(255, 255, 255, 0.98);
+
+  --glass-shadow-sm: 0 4px 16px -6px rgba(15, 23, 42, 0.06);
+  --glass-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.08);
+  --glass-shadow-lg: 0 18px 40px -14px rgba(15, 23, 42, 0.11);
+
+  /* === TEXT & CLINICAL CONTRAST (WCAG AA/AAA) === */
+  --text-primary: #0f172a;
+  --text-strong-muted: #334155;
+  --text-secondary: #475569;
+  --text-muted: #526277;
+
+  /* === BRAND & SEMANTIC ACCENTS === */
+  --accent-emerald: #0f766e;
+  --accent-emerald-hover: #0d645d;
+  --accent-emerald-bright: #059669;
+  --accent-emerald-soft: rgba(16, 185, 129, 0.13);
+  --accent-emerald-border: rgba(5, 150, 105, 0.24);
+  --accent-emerald-text: #065f46;
+
+  --accent-sky: #0284c7;
+  --accent-sky-text: #0369a1;
+  --accent-sky-soft: rgba(2, 132, 199, 0.11);
+  --accent-sky-border: rgba(2, 132, 199, 0.24);
+
+  /* === STOCK & ALERT SEMANTICS ONLY === */
+  --status-amber: #d97706;
+  --status-amber-bg: rgba(254, 243, 199, 0.88);
+  --status-amber-border: rgba(217, 119, 6, 0.28);
+  --status-amber-text: #92400e;
+
+  --status-rose: #dc2626;
+  --status-rose-bg: rgba(254, 226, 226, 0.9);
+  --status-rose-border: rgba(220, 38, 38, 0.28);
+  --status-rose-text: #991b1b;
+
+  /* === RADIUS & MOTION === */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.25rem;
+  --radius-pill: 9999px;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --duration-fast: 140ms;
+  --duration-base: 220ms;
+}
