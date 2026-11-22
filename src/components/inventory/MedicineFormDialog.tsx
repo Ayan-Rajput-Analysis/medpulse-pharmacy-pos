@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { AlertTriangle, Check, PackagePlus, X } from "lucide-react";
+import { AlertTriangle, Check, Loader2, PackagePlus, X } from "lucide-react";
 import {
   formatPackBreakdown,
   formatRs,
@@ -10,11 +10,18 @@ import {
 } from "@/lib/pos-engine";
 import type { Medicine, MedicineCategory } from "@/types/pos";
 
+export type MedicineSaveOutcome =
+  | { ok: true }
+  | { ok: false; error: string };
+
 export interface MedicineFormDialogProps {
   open: boolean;
   medicine: Medicine | null;
   onClose: () => void;
-  onSave: (input: MedicineUpsertInput, existingId?: string) => void;
+  onSave: (
+    input: MedicineUpsertInput,
+    existingId?: string
+  ) => Promise<MedicineSaveOutcome> | MedicineSaveOutcome;
 }
 
 const CATEGORIES: MedicineCategory[] = [
@@ -26,7 +33,9 @@ const CATEGORIES: MedicineCategory[] = [
   "Surgical",
 ];
 
-function defaultDiscountEligibleForCategory(category: MedicineCategory): boolean {
+function defaultDiscountEligibleForCategory(
+  category: MedicineCategory
+): boolean {
   return category !== "Injection" && category !== "Surgical";
 }
 
@@ -41,7 +50,10 @@ interface InnerFormProps {
   medicine: Medicine | null;
   titleId: string;
   onClose: () => void;
-  onSave: (input: MedicineUpsertInput, existingId?: string) => void;
+  onSave: (
+    input: MedicineUpsertInput,
+    existingId?: string
+  ) => Promise<MedicineSaveOutcome> | MedicineSaveOutcome;
 }
 
 function MedicineFormBody({
@@ -84,6 +96,7 @@ function MedicineFormBody({
     isEditing
   );
   const [formError, setFormError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   const rawUnitsPerStrip = strictParseNumber(unitsPerStripStr);
   const parsedUnitsPerStrip =
@@ -172,8 +185,10 @@ function MedicineFormBody({
     }
   };
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (isSaving) return;
+
     const cleanName = name.trim();
     const cleanGeneric = genericName.trim();
     const unitsPerStrip = strictParseNumber(unitsPerStripStr);
@@ -194,10 +209,10 @@ function MedicineFormBody({
       unitsPerStrip === null ||
       !Number.isInteger(unitsPerStrip) ||
       unitsPerStrip < 1 ||
-      unitsPerStrip > 10_000
+      unitsPerStrip > 1000
     ) {
       setFormError(
-        "Units per Patta / Strip must be a whole number (1 to 10,000)."
+        "Units per Patta / Strip must be a whole number between 1 and 1,000."
       );
       return;
     }
@@ -205,10 +220,10 @@ function MedicineFormBody({
       stripsPerBox === null ||
       !Number.isInteger(stripsPerBox) ||
       stripsPerBox < 1 ||
-      stripsPerBox > 10_000
+      stripsPerBox > 1000
     ) {
       setFormError(
-        "Patta per Dabbi / Box must be a whole number (1 to 10,000)."
+        "Patta per Dabbi / Box must be a whole number between 1 and 1,000."
       );
       return;
     }
@@ -224,48 +239,61 @@ function MedicineFormBody({
       stockQuantity < 0 ||
       stockQuantity > 1_000_000
     ) {
-      setFormError("Stock quantity must be a whole number (0 or more).");
+      setFormError(
+        "Stock quantity must be a whole number between 0 and 1,000,000."
+      );
       return;
     }
     if (
       minStockThreshold === null ||
       !Number.isInteger(minStockThreshold) ||
       minStockThreshold < 0 ||
-      minStockThreshold > 1_000_000
+      minStockThreshold > 100_000
     ) {
       setFormError(
-        "Minimum stock threshold must be a whole number (0 or more)."
+        "Minimum stock threshold must be a whole number between 0 and 100,000."
       );
       return;
     }
 
-    onSave(
-      {
-        name: cleanName,
-        genericName: cleanGeneric,
-        category,
-        unitsPerStrip,
-        stripsPerBox,
-        unitPrice: roundCurrency(unitPrice),
-        isDiscountEligible,
-        stockQuantity,
-        minStockThreshold,
-      },
-      medicine?.id
-    );
+    setIsSaving(true);
+    try {
+      const outcome = await onSave(
+        {
+          name: cleanName,
+          genericName: cleanGeneric,
+          category,
+          unitsPerStrip,
+          stripsPerBox,
+          unitPrice: roundCurrency(unitPrice),
+          isDiscountEligible,
+          stockQuantity,
+          minStockThreshold,
+        },
+        medicine?.id
+      );
+
+      if (outcome && !outcome.ok) {
+        setIsSaving(false);
+        setFormError(outcome.error);
+      }
+    } catch {
+      setIsSaving(false);
+      setFormError("Unable to save medicine. Please check server connection.");
+    }
   };
 
   return (
     <form
       noValidate
-      onSubmit={handleSubmit}
+      onSubmit={(e) => void handleSubmit(e)}
       className="glass-panel flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-[var(--radius-xl)]"
     >
       {/* Dialog Header */}
       <div className="flex items-center justify-between gap-3 border-b border-slate-900/8 px-5 py-4 sm:px-6">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-emerald-soft)] text-[var(--accent-emerald)]">
-            <PackagePlus className="h-5 w-5" aria-hidden="true" />
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[var(--accent-emerald-soft)] text-[var(--accent-emerald)]">
+            <PackagePlus strokeWidth={1.85} className="h-5 w-5" aria-hidden="true" />
           </div>
           <div>
             <h2
@@ -283,15 +311,16 @@ function MedicineFormBody({
         <button
           type="button"
           onClick={onClose}
+          disabled={isSaving}
           aria-label="Close medicine form"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-900/10 bg-white/80 text-[var(--text-strong-muted)] transition-colors hover:bg-white hover:text-[var(--text-primary)]"
+          className="tactile-press flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] border border-slate-900/10 bg-white/85 text-[var(--text-strong-muted)] hover:bg-white hover:text-[var(--text-primary)] disabled:opacity-50"
         >
           <X className="h-5 w-5" aria-hidden="true" />
         </button>
       </div>
 
-      {/* Scrollable Body */}
-      <div className="flex flex-col gap-4 overflow-y-auto px-5 py-5 sm:px-6">
+      {/* Scrollable Body with Scroll Containment */}
+      <div className="flex flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
             <label
@@ -304,13 +333,14 @@ function MedicineFormBody({
               id="med-name"
               type="text"
               required
+              autoFocus
               value={name}
               onChange={(e) => {
                 setName(e.target.value);
                 setFormError(null);
               }}
               placeholder="e.g. Brufen 400mg"
-              className="min-h-[44px] rounded-xl border border-slate-900/12 bg-white/90 px-3.5 text-[15px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-sky)] focus:bg-white focus:outline-none"
+              className="min-h-[44px] rounded-[12px] border border-slate-900/12 bg-white px-3.5 text-base font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] shadow-[var(--shadow-beautiful-sm)] focus:border-[var(--accent-sky)] focus:outline-none sm:text-[15px]"
             />
           </div>
 
@@ -331,7 +361,7 @@ function MedicineFormBody({
                 setFormError(null);
               }}
               placeholder="e.g. Ibuprofen"
-              className="min-h-[44px] rounded-xl border border-slate-900/12 bg-white/90 px-3.5 text-[15px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-sky)] focus:bg-white focus:outline-none"
+              className="min-h-[44px] rounded-[12px] border border-slate-900/12 bg-white px-3.5 text-base font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] shadow-[var(--shadow-beautiful-sm)] focus:border-[var(--accent-sky)] focus:outline-none sm:text-[15px]"
             />
           </div>
         </div>
@@ -351,7 +381,7 @@ function MedicineFormBody({
               onChange={(e) =>
                 handleCategoryChange(e.target.value as MedicineCategory)
               }
-              className="min-h-[44px] rounded-xl border border-slate-900/12 bg-white/90 px-3 text-[15px] font-medium text-[var(--text-primary)] focus:border-[var(--accent-sky)] focus:bg-white focus:outline-none"
+              className="min-h-[44px] rounded-[12px] border border-slate-900/12 bg-white px-3 text-base font-medium text-[var(--text-primary)] shadow-[var(--shadow-beautiful-sm)] focus:border-[var(--accent-sky)] focus:outline-none sm:text-[15px]"
             >
               {CATEGORIES.map((cat) => (
                 <option key={cat} value={cat}>
@@ -376,7 +406,7 @@ function MedicineFormBody({
               required
               value={unitsPerStripStr}
               onChange={(e) => handleUnitsPerStripChange(e.target.value)}
-              className="min-h-[44px] rounded-xl border border-slate-900/12 bg-white/90 px-3.5 tabular-nums text-[15px] font-semibold text-[var(--text-primary)] focus:border-[var(--accent-sky)] focus:bg-white focus:outline-none"
+              className="min-h-[44px] rounded-[12px] border border-slate-900/12 bg-white px-3.5 text-base font-semibold tabular-nums text-[var(--text-primary)] shadow-[var(--shadow-beautiful-sm)] focus:border-[var(--accent-sky)] focus:outline-none sm:text-[15px]"
             />
           </div>
 
@@ -398,13 +428,13 @@ function MedicineFormBody({
                 setStripsPerBoxStr(e.target.value);
                 setFormError(null);
               }}
-              className="min-h-[44px] rounded-xl border border-slate-900/12 bg-white/90 px-3.5 tabular-nums text-[15px] font-semibold text-[var(--text-primary)] focus:border-[var(--accent-sky)] focus:bg-white focus:outline-none"
+              className="min-h-[44px] rounded-[12px] border border-slate-900/12 bg-white px-3.5 text-base font-semibold tabular-nums text-[var(--text-primary)] shadow-[var(--shadow-beautiful-sm)] focus:border-[var(--accent-sky)] focus:outline-none sm:text-[15px]"
             />
           </div>
         </div>
 
         {/* Base Unit Price + Optional Patta Price Converter */}
-        <div className="glass-pill rounded-2xl p-4">
+        <div className="segmented-track rounded-[16px] p-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <label
@@ -422,7 +452,7 @@ function MedicineFormBody({
                 value={unitPriceStr}
                 onChange={(e) => handleBasePriceChange(e.target.value)}
                 placeholder="e.g. 7"
-                className="min-h-[44px] rounded-xl border border-slate-900/12 bg-white px-3.5 tabular-nums text-[15px] font-semibold text-[var(--text-primary)] focus:border-[var(--accent-sky)] focus:outline-none"
+                className="min-h-[44px] rounded-[12px] border border-slate-900/12 bg-white px-3.5 text-base font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent-sky)] focus:outline-none sm:text-[15px]"
               />
             </div>
 
@@ -442,7 +472,7 @@ function MedicineFormBody({
                   value={stripPriceStr}
                   onChange={(e) => handleStripPriceChange(e.target.value)}
                   placeholder="Enter strip price to auto-calc unit"
-                  className="min-h-[44px] rounded-xl border border-[var(--accent-sky-border)] bg-white px-3.5 tabular-nums text-[15px] font-semibold text-[var(--text-primary)] focus:border-[var(--accent-sky)] focus:outline-none"
+                  className="min-h-[44px] rounded-[12px] border border-[var(--accent-sky-border)] bg-white px-3.5 text-base font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent-sky)] focus:outline-none sm:text-[15px]"
                 />
               </div>
             ) : (
@@ -493,7 +523,7 @@ function MedicineFormBody({
                 setStockQtyStr(e.target.value);
                 setFormError(null);
               }}
-              className="min-h-[44px] rounded-xl border border-slate-900/12 bg-white/90 px-3.5 tabular-nums text-[15px] font-semibold text-[var(--text-primary)] focus:border-[var(--accent-sky)] focus:bg-white focus:outline-none"
+              className="min-h-[44px] rounded-[12px] border border-slate-900/12 bg-white px-3.5 text-base font-semibold tabular-nums text-[var(--text-primary)] shadow-[var(--shadow-beautiful-sm)] focus:border-[var(--accent-sky)] focus:outline-none sm:text-[15px]"
             />
             <span className="tabular-nums text-[12px] font-medium text-[var(--text-secondary)]">
               Breakdown:{" "}
@@ -522,13 +552,13 @@ function MedicineFormBody({
                 setMinThresholdStr(e.target.value);
                 setFormError(null);
               }}
-              className="min-h-[44px] rounded-xl border border-slate-900/12 bg-white/90 px-3.5 tabular-nums text-[15px] font-semibold text-[var(--text-primary)] focus:border-[var(--accent-sky)] focus:bg-white focus:outline-none"
+              className="min-h-[44px] rounded-[12px] border border-slate-900/12 bg-white px-3.5 text-base font-semibold tabular-nums text-[var(--text-primary)] shadow-[var(--shadow-beautiful-sm)] focus:border-[var(--accent-sky)] focus:outline-none sm:text-[15px]"
             />
           </div>
         </div>
 
         {/* Discount Eligibility Toggle Switch */}
-        <div className="glass-pill flex items-center justify-between gap-4 rounded-2xl px-4 py-3.5">
+        <div className="segmented-track flex items-center justify-between gap-4 rounded-[16px] px-4 py-3.5">
           <div className="min-w-0">
             <div className="text-[14px] font-semibold text-[var(--text-primary)]">
               Discount Eligible
@@ -566,9 +596,9 @@ function MedicineFormBody({
         {formError ? (
           <div
             role="alert"
-            className="flex items-center gap-2 rounded-xl border border-[var(--status-rose-border)] bg-[var(--status-rose-bg)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--status-rose-text)]"
+            className="flex items-center gap-2 rounded-[12px] border border-[var(--status-rose-border)] bg-[var(--status-rose-bg)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--status-rose-text)]"
           >
-            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <AlertTriangle strokeWidth={1.9} className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{formError}</span>
           </div>
         ) : null}
@@ -579,16 +609,29 @@ function MedicineFormBody({
         <button
           type="button"
           onClick={onClose}
-          className="glass-pill min-h-[44px] rounded-xl px-4 text-[14px] font-semibold text-[var(--text-strong-muted)] transition-colors hover:bg-white hover:text-[var(--text-primary)]"
+          disabled={isSaving}
+          className="glass-pill tactile-press min-h-[44px] rounded-[12px] px-4 text-[14px] font-semibold text-[var(--text-strong-muted)] hover:bg-white hover:text-[var(--text-primary)] disabled:opacity-50"
         >
           Cancel
         </button>
         <button
           type="submit"
-          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[var(--accent-emerald)] px-5 text-[14px] font-semibold text-white shadow-xs transition-colors hover:bg-[var(--accent-emerald-hover)]"
+          aria-busy={isSaving}
+          disabled={isSaving}
+          className="tactile-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] bg-[var(--accent-emerald)] px-5 text-[14px] font-semibold text-white shadow-[var(--shadow-beautiful-sm)] hover:bg-[var(--accent-emerald-hover)] disabled:opacity-65"
         >
-          <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{isEditing ? "Save Changes" : "Add to Live Stock"}</span>
+          {isSaving ? (
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+          ) : (
+            <Check strokeWidth={2} className="h-4 w-4 shrink-0" aria-hidden="true" />
+          )}
+          <span>
+            {isSaving
+              ? "Saving…"
+              : isEditing
+                ? "Save Changes"
+                : "Add to Live Stock"}
+          </span>
         </button>
       </div>
     </form>

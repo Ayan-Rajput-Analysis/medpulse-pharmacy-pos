@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Check,
   Edit3,
+  Loader2,
   Package,
   PackagePlus,
   Plus,
@@ -16,30 +17,45 @@ import { GlassSurface } from "@/components/layout/GlassSurface";
 import {
   formatPackBreakdown,
   formatRs,
+  getBaseUnitRateNoun,
   getStockStatus,
   getUnitMultiplier,
   type MedicineUpsertInput,
 } from "@/lib/pos-engine";
 import type { Medicine } from "@/types/pos";
-import { MedicineFormDialog } from "./MedicineFormDialog";
+import {
+  MedicineFormDialog,
+  type MedicineSaveOutcome,
+} from "./MedicineFormDialog";
 
 export type InventoryFilter = "all" | "low" | "out" | "non-discountable";
 
 export interface LiveStockWorkspaceProps {
+  initialFilter?: InventoryFilter;
   medicines: Medicine[];
-  onRestock: (medicineId: string, deltaBaseUnits: number) => void;
-  onSaveMedicine: (input: MedicineUpsertInput, existingId?: string) => void;
-  onRemoveMedicine: (medicineId: string) => void;
+  onRestock: (
+    medicineId: string,
+    deltaBaseUnits: number
+  ) => Promise<{ ok: true } | { ok: false; error: string }>;
+  onSaveMedicine: (
+    input: MedicineUpsertInput,
+    existingId?: string
+  ) => Promise<MedicineSaveOutcome>;
+  onRemoveMedicine: (
+    medicineId: string
+  ) => Promise<{ ok: true } | { ok: false; error: string }>;
 }
 
 export function LiveStockWorkspace({
+  initialFilter = "all",
   medicines,
   onRestock,
   onSaveMedicine,
   onRemoveMedicine,
 }: LiveStockWorkspaceProps) {
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeFilter, setActiveFilter] = useState<InventoryFilter>("all");
+  const [activeFilter, setActiveFilter] =
+    useState<InventoryFilter>(initialFilter);
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingMedicine, setEditingMedicine] = useState<Medicine | null>(null);
@@ -50,7 +66,9 @@ export function LiveStockWorkspace({
     null
   );
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const [busyMedicineId, setBusyMedicineId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const activeMedicines = useMemo(
     () => medicines.filter((m) => m.isActive),
@@ -107,7 +125,7 @@ export function LiveStockWorkspace({
     { id: "out", label: "Out of Stock", count: counts.out },
     {
       id: "non-discountable",
-      label: "Non-Discountable",
+      label: "Net Rate",
       count: counts.nonDiscountable,
     },
   ];
@@ -122,8 +140,15 @@ export function LiveStockWorkspace({
     setDialogOpen(true);
   };
 
-  const handleDialogSave = (input: MedicineUpsertInput, existingId?: string) => {
-    onSaveMedicine(input, existingId);
+  const handleDialogSave = async (
+    input: MedicineUpsertInput,
+    existingId?: string
+  ): Promise<MedicineSaveOutcome> => {
+    setErrorMessage(null);
+    const outcome = await onSaveMedicine(input, existingId);
+    if (!outcome.ok) {
+      return outcome;
+    }
     setDialogOpen(false);
     setEditingMedicine(null);
     setStatusMessage(
@@ -131,14 +156,28 @@ export function LiveStockWorkspace({
         ? `Updated ${input.name} in Live Stock.`
         : `Added ${input.name} (${input.stockQuantity} base units) to Live Stock.`
     );
+    return { ok: true };
   };
 
-  const handleQuickRestock = (med: Medicine, delta: number, label: string) => {
-    onRestock(med.id, delta);
+  const handleQuickRestock = async (
+    med: Medicine,
+    delta: number,
+    label: string
+  ) => {
+    setBusyMedicineId(med.id);
+    setErrorMessage(null);
+    const outcome = await onRestock(med.id, delta);
+    setBusyMedicineId(null);
+
+    if (!outcome.ok) {
+      setErrorMessage(outcome.error);
+      return;
+    }
+
     setStatusMessage(`Restocked ${med.name}: +${delta} units (${label}).`);
   };
 
-  const handleCustomRestockSubmit = (med: Medicine) => {
+  const handleCustomRestockSubmit = async (med: Medicine) => {
     const trimmed = customRestockQty.trim();
     const qty = trimmed === "" ? NaN : Number(trimmed);
     if (!Number.isInteger(qty) || qty <= 0 || qty > 1_000_000) {
@@ -147,14 +186,33 @@ export function LiveStockWorkspace({
       );
       return;
     }
-    onRestock(med.id, qty);
+
+    setBusyMedicineId(med.id);
+    setErrorMessage(null);
+    const outcome = await onRestock(med.id, qty);
+    setBusyMedicineId(null);
+
+    if (!outcome.ok) {
+      setCustomRestockError(outcome.error);
+      return;
+    }
+
     setCustomRestockId(null);
     setCustomRestockError(null);
     setStatusMessage(`Restocked ${med.name}: +${qty} base units.`);
   };
 
-  const handleConfirmRemove = (med: Medicine) => {
-    onRemoveMedicine(med.id);
+  const handleConfirmRemove = async (med: Medicine) => {
+    setBusyMedicineId(med.id);
+    setErrorMessage(null);
+    const outcome = await onRemoveMedicine(med.id);
+    setBusyMedicineId(null);
+
+    if (!outcome.ok) {
+      setErrorMessage(outcome.error);
+      return;
+    }
+
     setConfirmRemoveId(null);
     if (customRestockId === med.id) {
       setCustomRestockId(null);
@@ -168,12 +226,12 @@ export function LiveStockWorkspace({
       aria-label="Live Stock workspace"
       className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 pb-10 pt-5 sm:px-6"
     >
-      {/* Top Toolbar Card */}
+      {/* Top Architectural Glass Toolbar */}
       <GlassSurface variant="panel" padding="md" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-emerald-soft)] text-[var(--accent-emerald)]">
-              <Package className="h-5 w-5" aria-hidden="true" />
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-[var(--accent-emerald-soft)] text-[var(--accent-emerald)]">
+              <Package strokeWidth={1.85} className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
               <h1 className="text-[20px] font-bold tracking-[-0.02em] text-[var(--text-primary)]">
@@ -189,39 +247,47 @@ export function LiveStockWorkspace({
           <button
             type="button"
             onClick={handleOpenAdd}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[var(--accent-emerald)] px-4 text-[14px] font-semibold text-white shadow-xs transition-colors hover:bg-[var(--accent-emerald-hover)]"
+            className="tactile-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] bg-[var(--accent-emerald)] px-4 text-[14px] font-semibold text-white shadow-[var(--shadow-beautiful-sm)] hover:bg-[var(--accent-emerald-hover)]"
           >
-            <PackagePlus className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <PackagePlus
+              strokeWidth={1.9}
+              className="h-4 w-4 shrink-0"
+              aria-hidden="true"
+            />
             <span>Add Medicine</span>
           </button>
         </div>
 
-        {/* Search + Filter Pills */}
+        {/* Semantic Search + Filter Pills */}
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="relative flex flex-1 items-center lg:max-w-md">
+          <search className="relative flex flex-1 items-center lg:max-w-md">
             <Search
               aria-hidden="true"
+              strokeWidth={1.85}
               className="pointer-events-none absolute left-4 h-5 w-5 text-[var(--text-secondary)]"
             />
             <input
               type="search"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               aria-label="Search inventory by brand, generic name, or category"
-              placeholder="Search live stock by name or generic..."
-              className="min-h-[48px] w-full rounded-xl border border-slate-900/10 bg-white/85 pl-12 pr-12 text-[15px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] shadow-xs transition-colors focus:border-[var(--accent-sky)] focus:bg-white focus:outline-none"
+              placeholder="Search live stock by name or generic…"
+              className="min-h-[48px] w-full rounded-[12px] border border-slate-900/12 bg-white/95 pl-12 pr-12 text-base font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] shadow-[var(--shadow-beautiful-sm)] transition-colors focus:border-[var(--accent-sky)] focus:bg-white focus:outline-none sm:text-[15px]"
             />
             {searchQuery ? (
               <button
                 type="button"
                 onClick={() => setSearchQuery("")}
                 aria-label="Clear stock search"
-                className="absolute right-1.5 flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-slate-900/5 hover:text-[var(--text-primary)]"
+                className="tactile-press absolute right-1.5 flex h-11 w-11 items-center justify-center rounded-[10px] text-[var(--text-secondary)] hover:bg-slate-900/5 hover:text-[var(--text-primary)]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             ) : null}
-          </div>
+          </search>
 
           <div
             role="group"
@@ -236,10 +302,10 @@ export function LiveStockWorkspace({
                   type="button"
                   onClick={() => setActiveFilter(pill.id)}
                   aria-pressed={isSelected}
-                  className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-[14px] font-semibold transition-colors ${
+                  className={`tactile-press inline-flex min-h-[44px] items-center gap-2 rounded-[12px] px-4 text-[14px] font-semibold ${
                     isSelected
-                      ? "bg-[var(--accent-emerald)] text-white shadow-sm"
-                      : "glass-pill text-[var(--text-strong-muted)] hover:bg-white/95 hover:text-[var(--text-primary)]"
+                      ? "bg-[var(--accent-emerald)] text-white shadow-[var(--shadow-beautiful-sm)]"
+                      : "glass-pill text-[var(--text-strong-muted)] hover:bg-white hover:text-[var(--text-primary)]"
                   }`}
                 >
                   <span>{pill.label}</span>
@@ -259,36 +325,60 @@ export function LiveStockWorkspace({
         </div>
       </GlassSurface>
 
-      {/* Non-blocking Feedback Banner */}
-      {statusMessage ? (
+      {/* Non-blocking Error / Status Feedback */}
+      {errorMessage ? (
         <div
-          role="status"
-          aria-live="polite"
-          className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--accent-emerald-border)] bg-[var(--accent-emerald-soft)] px-4 py-3 text-[14px] font-semibold text-[var(--accent-emerald-text)]"
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-[18px] border border-[var(--status-rose-border)] bg-[var(--status-rose-bg)] px-4 py-3 text-[14px] font-semibold text-[var(--status-rose-text)]"
         >
           <div className="flex items-center gap-2">
-            <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{statusMessage}</span>
+            <AlertTriangle strokeWidth={1.9} className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{errorMessage}</span>
           </div>
           <button
             type="button"
-            onClick={() => setStatusMessage(null)}
-            aria-label="Dismiss status message"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg hover:bg-black/5"
+            onClick={() => setErrorMessage(null)}
+            aria-label="Dismiss error message"
+            className="tactile-press flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] hover:bg-black/5"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       ) : null}
 
-      {/* Inventory Cards List */}
+      {statusMessage ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center justify-between gap-3 rounded-[18px] border border-[var(--accent-emerald-border)] bg-[var(--accent-emerald-soft)] px-4 py-3 text-[14px] font-semibold text-[var(--accent-emerald-text)]"
+        >
+          <div className="flex items-center gap-2">
+            <Check strokeWidth={2} className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{statusMessage}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setStatusMessage(null)}
+            aria-label="Dismiss status message"
+            className="tactile-press flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] hover:bg-black/5"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+
+      {/* Inventory Cards List (Porcelain Elevation) */}
       {filteredMedicines.length === 0 ? (
         <GlassSurface
-          variant="card"
+          variant="porcelain"
           padding="lg"
           className="flex flex-col items-center justify-center gap-3 py-14 text-center"
         >
-          <Package className="h-8 w-8 text-[var(--text-muted)]" aria-hidden="true" />
+          <Package
+            strokeWidth={1.75}
+            className="h-8 w-8 text-[var(--text-muted)]"
+            aria-hidden="true"
+          />
           <p className="text-[16px] font-semibold text-[var(--text-primary)]">
             No medicines match this inventory filter
           </p>
@@ -298,7 +388,7 @@ export function LiveStockWorkspace({
               setSearchQuery("");
               setActiveFilter("all");
             }}
-            className="glass-pill min-h-[44px] rounded-xl px-4 text-[14px] font-semibold text-[var(--accent-sky-text)] hover:bg-white"
+            className="glass-pill tactile-press min-h-[44px] rounded-[12px] px-4 text-[14px] font-semibold text-[var(--accent-sky-text)] hover:bg-white"
           >
             Show all stock
           </button>
@@ -313,11 +403,13 @@ export function LiveStockWorkspace({
             const hasBox = med.stripsPerBox > 1;
             const isCustomRestocking = customRestockId === med.id;
             const isConfirmingRemove = confirmRemoveId === med.id;
+            const isBusy = busyMedicineId === med.id;
+            const unitRateNoun = getBaseUnitRateNoun(med.category);
 
             return (
               <GlassSurface
                 key={med.id}
-                variant="card"
+                variant="porcelain"
                 padding="md"
                 as="article"
                 className="flex flex-col justify-between gap-4"
@@ -329,7 +421,7 @@ export function LiveStockWorkspace({
                       <h2 className="text-[17px] font-semibold text-[var(--text-primary)]">
                         {med.name}
                       </h2>
-                      <span className="rounded-full border border-slate-900/10 bg-white/80 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-strong-muted)]">
+                      <span className="rounded-full border border-slate-900/10 bg-slate-100/80 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-strong-muted)]">
                         {med.category}
                       </span>
                       {med.isDiscountEligible ? (
@@ -337,8 +429,8 @@ export function LiveStockWorkspace({
                           Discountable
                         </span>
                       ) : (
-                        <span className="rounded-full border border-slate-900/10 bg-white/80 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)]">
-                          Non-Discountable
+                        <span className="rounded-full border border-slate-900/10 bg-slate-100/80 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)]">
+                          Net Rate
                         </span>
                       )}
                     </div>
@@ -352,6 +444,7 @@ export function LiveStockWorkspace({
                     {status === "out" ? (
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--status-rose-border)] bg-[var(--status-rose-bg)] px-3 py-1 tabular-nums text-[12px] font-semibold text-[var(--status-rose-text)]">
                         <AlertTriangle
+                          strokeWidth={1.9}
                           className="h-3.5 w-3.5 text-[var(--status-rose)]"
                           aria-hidden="true"
                         />
@@ -360,6 +453,7 @@ export function LiveStockWorkspace({
                     ) : status === "low" ? (
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--status-amber-border)] bg-[var(--status-amber-bg)] px-3 py-1 tabular-nums text-[12px] font-semibold text-[var(--status-amber-text)]">
                         <AlertTriangle
+                          strokeWidth={1.9}
                           className="h-3.5 w-3.5 text-[var(--status-amber)]"
                           aria-hidden="true"
                         />
@@ -381,10 +475,12 @@ export function LiveStockWorkspace({
                   </div>
                 </div>
 
-                {/* Middle Row: Pricing & Pack Multipliers */}
-                <div className="glass-pill flex flex-wrap items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-[13px]">
+                {/* Middle Row: Recessed Pricing & Pack Multipliers */}
+                <div className="segmented-track flex flex-wrap items-center justify-between gap-2 rounded-[12px] px-3.5 py-2.5 text-[13px]">
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums font-semibold text-[var(--text-primary)]">
-                    <span>Unit: {formatRs(med.unitPrice)}</span>
+                    <span>
+                      {formatRs(med.unitPrice)} / {unitRateNoun}
+                    </span>
                     {hasStrip ? (
                       <span className="text-[var(--text-strong-muted)]">
                         Patta ({stripUnits}u):{" "}
@@ -393,7 +489,8 @@ export function LiveStockWorkspace({
                     ) : null}
                     {hasBox ? (
                       <span className="text-[var(--text-strong-muted)]">
-                        Dabbi ({boxUnits}u): {formatRs(med.unitPrice * boxUnits)}
+                        Dabbi ({boxUnits}u):{" "}
+                        {formatRs(med.unitPrice * boxUnits)}
                       </span>
                     ) : null}
                   </div>
@@ -409,12 +506,24 @@ export function LiveStockWorkspace({
                     {hasStrip ? (
                       <button
                         type="button"
+                        disabled={isBusy}
                         onClick={() =>
-                          handleQuickRestock(med, stripUnits, "1 Patta")
+                          void handleQuickRestock(med, stripUnits, "1 Patta")
                         }
-                        className="glass-pill inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-[13px] font-semibold tabular-nums text-[var(--accent-emerald-text)] transition-colors hover:bg-white"
+                        className="tactile-press inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-slate-900/10 bg-white px-3 text-[13px] font-semibold tabular-nums text-[var(--accent-emerald-text)] shadow-[var(--shadow-beautiful-sm)] hover:bg-slate-50 disabled:opacity-55"
                       >
-                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        {isBusy ? (
+                          <Loader2
+                            className="h-3.5 w-3.5 animate-spin"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Plus
+                            strokeWidth={2}
+                            className="h-3.5 w-3.5"
+                            aria-hidden="true"
+                          />
+                        )}
                         <span>1 Patta (+{stripUnits})</span>
                       </button>
                     ) : null}
@@ -422,12 +531,17 @@ export function LiveStockWorkspace({
                     {hasBox ? (
                       <button
                         type="button"
+                        disabled={isBusy}
                         onClick={() =>
-                          handleQuickRestock(med, boxUnits, "1 Dabbi")
+                          void handleQuickRestock(med, boxUnits, "1 Dabbi")
                         }
-                        className="glass-pill inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-[13px] font-semibold tabular-nums text-[var(--accent-emerald-text)] transition-colors hover:bg-white"
+                        className="tactile-press inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-slate-900/10 bg-white px-3 text-[13px] font-semibold tabular-nums text-[var(--accent-emerald-text)] shadow-[var(--shadow-beautiful-sm)] hover:bg-slate-50 disabled:opacity-55"
                       >
-                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        <Plus
+                          strokeWidth={2}
+                          className="h-3.5 w-3.5"
+                          aria-hidden="true"
+                        />
                         <span>1 Dabbi (+{boxUnits})</span>
                       </button>
                     ) : null}
@@ -435,23 +549,38 @@ export function LiveStockWorkspace({
                     {!hasStrip && !hasBox ? (
                       <button
                         type="button"
-                        onClick={() => handleQuickRestock(med, 10, "10 units")}
-                        className="glass-pill inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-[13px] font-semibold tabular-nums text-[var(--accent-emerald-text)] transition-colors hover:bg-white"
+                        disabled={isBusy}
+                        onClick={() =>
+                          void handleQuickRestock(med, 10, "10 units")
+                        }
+                        className="tactile-press inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-slate-900/10 bg-white px-3 text-[13px] font-semibold tabular-nums text-[var(--accent-emerald-text)] shadow-[var(--shadow-beautiful-sm)] hover:bg-slate-50 disabled:opacity-55"
                       >
-                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        {isBusy ? (
+                          <Loader2
+                            className="h-3.5 w-3.5 animate-spin"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Plus
+                            strokeWidth={2}
+                            className="h-3.5 w-3.5"
+                            aria-hidden="true"
+                          />
+                        )}
                         <span>10 Units</span>
                       </button>
                     ) : null}
 
                     <button
                       type="button"
+                      disabled={isBusy}
                       onClick={() => {
                         setCustomRestockId(isCustomRestocking ? null : med.id);
                         setCustomRestockQty("20");
                         setCustomRestockError(null);
                       }}
                       aria-expanded={isCustomRestocking}
-                      className="glass-pill inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-[13px] font-semibold text-[var(--text-strong-muted)] transition-colors hover:bg-white hover:text-[var(--text-primary)]"
+                      className="tactile-press inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-slate-900/10 bg-white px-3 text-[13px] font-semibold text-[var(--text-strong-muted)] shadow-[var(--shadow-beautiful-sm)] hover:bg-slate-50 hover:text-[var(--text-primary)] disabled:opacity-55"
                     >
                       <span>+ Custom</span>
                     </button>
@@ -461,26 +590,29 @@ export function LiveStockWorkspace({
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
+                      disabled={isBusy}
                       onClick={() => handleOpenEdit(med)}
-                      className="glass-pill inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3.5 text-[13px] font-semibold text-[var(--text-strong-muted)] transition-colors hover:bg-white hover:text-[var(--text-primary)]"
+                      className="tactile-press inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-slate-900/10 bg-white px-3.5 text-[13px] font-semibold text-[var(--text-strong-muted)] shadow-[var(--shadow-beautiful-sm)] hover:bg-slate-50 hover:text-[var(--text-primary)] disabled:opacity-55"
                     >
-                      <Edit3 className="h-4 w-4" aria-hidden="true" />
+                      <Edit3 strokeWidth={1.85} className="h-4 w-4" aria-hidden="true" />
                       <span>Edit</span>
                     </button>
 
                     {isConfirmingRemove ? (
-                      <div className="flex items-center gap-1.5 rounded-xl border border-[var(--status-rose-border)] bg-[var(--status-rose-bg)] p-1">
+                      <div className="flex items-center gap-1 rounded-[14px] border border-[var(--status-rose-border)] bg-[var(--status-rose-bg)] p-1">
                         <button
                           type="button"
-                          onClick={() => handleConfirmRemove(med)}
-                          className="min-h-[44px] rounded-lg bg-[var(--status-rose)] px-3 text-[12px] font-semibold text-white hover:opacity-95"
+                          disabled={isBusy}
+                          onClick={() => void handleConfirmRemove(med)}
+                          className="tactile-press min-h-[44px] rounded-[10px] bg-[var(--status-rose)] px-3 text-[12px] font-semibold text-white hover:opacity-95 disabled:opacity-55"
                         >
-                          Confirm Remove
+                          {isBusy ? "Removing…" : "Confirm Remove"}
                         </button>
                         <button
                           type="button"
+                          disabled={isBusy}
                           onClick={() => setConfirmRemoveId(null)}
-                          className="min-h-[44px] rounded-lg bg-white/90 px-2.5 text-[12px] font-semibold text-[var(--text-strong-muted)] hover:bg-white"
+                          className="tactile-press min-h-[44px] rounded-[10px] bg-white/95 px-2.5 text-[12px] font-semibold text-[var(--text-strong-muted)] hover:bg-white"
                         >
                           Cancel
                         </button>
@@ -488,11 +620,12 @@ export function LiveStockWorkspace({
                     ) : (
                       <button
                         type="button"
+                        disabled={isBusy}
                         onClick={() => setConfirmRemoveId(med.id)}
                         aria-label={`Remove ${med.name}`}
-                        className="glass-pill inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-[13px] font-semibold text-[var(--text-secondary)] transition-colors hover:bg-[var(--status-rose-bg)] hover:text-[var(--status-rose-text)]"
+                        className="tactile-press inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-slate-900/10 bg-white px-3 text-[13px] font-semibold text-[var(--text-secondary)] shadow-[var(--shadow-beautiful-sm)] hover:border-[var(--status-rose-border)] hover:bg-[var(--status-rose-bg)] hover:text-[var(--status-rose-text)] disabled:opacity-55"
                       >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        <Trash2 strokeWidth={1.85} className="h-4 w-4" aria-hidden="true" />
                         <span>Remove</span>
                       </button>
                     )}
@@ -501,7 +634,7 @@ export function LiveStockWorkspace({
 
                 {/* Inline Custom Restock Bar */}
                 {isCustomRestocking ? (
-                  <div className="flex flex-col gap-2 rounded-xl border border-[var(--accent-sky-border)] bg-white/85 p-2.5">
+                  <div className="flex flex-col gap-2 rounded-[14px] border border-[var(--accent-sky-border)] bg-slate-50/90 p-2.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <label
                         htmlFor={`custom-restock-${med.id}`}
@@ -523,22 +656,30 @@ export function LiveStockWorkspace({
                         onKeyDown={(e) => {
                           if (e.key === "Enter") {
                             e.preventDefault();
-                            handleCustomRestockSubmit(med);
+                            void handleCustomRestockSubmit(med);
                           } else if (e.key === "Escape") {
                             e.preventDefault();
                             setCustomRestockId(null);
                             setCustomRestockError(null);
                           }
                         }}
-                        className="min-h-[44px] w-24 rounded-lg border border-slate-900/15 bg-white px-3 tabular-nums text-[14px] font-semibold text-[var(--text-primary)] focus:border-[var(--accent-sky)] focus:outline-none"
+                        className="min-h-[44px] w-24 rounded-[10px] border border-slate-900/15 bg-white px-3 text-base font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent-sky)] focus:outline-none sm:text-[14px]"
                       />
                       <button
                         type="button"
-                        onClick={() => handleCustomRestockSubmit(med)}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[var(--accent-emerald)] px-3.5 text-[13px] font-semibold text-white hover:bg-[var(--accent-emerald-hover)]"
+                        disabled={isBusy}
+                        onClick={() => void handleCustomRestockSubmit(med)}
+                        className="tactile-press inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] bg-[var(--accent-emerald)] px-3.5 text-[13px] font-semibold text-white hover:bg-[var(--accent-emerald-hover)] disabled:opacity-55"
                       >
-                        <Check className="h-4 w-4" aria-hidden="true" />
-                        <span>Add Stock</span>
+                        {isBusy ? (
+                          <Loader2
+                            className="h-4 w-4 animate-spin"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Check strokeWidth={2} className="h-4 w-4" aria-hidden="true" />
+                        )}
+                        <span>{isBusy ? "Updating…" : "Add Stock"}</span>
                       </button>
                       <button
                         type="button"
@@ -547,7 +688,7 @@ export function LiveStockWorkspace({
                           setCustomRestockError(null);
                         }}
                         aria-label="Cancel custom restock"
-                        className="ml-auto flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-slate-100"
+                        className="tactile-press ml-auto flex h-11 w-11 items-center justify-center rounded-[10px] text-[var(--text-secondary)] hover:bg-slate-200/70"
                       >
                         <X className="h-4 w-4" aria-hidden="true" />
                       </button>

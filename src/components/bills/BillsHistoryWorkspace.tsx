@@ -95,11 +95,15 @@ export function BillsHistoryWorkspace({
       aria-label="Bills history workspace"
       className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 pb-10 pt-5 sm:px-6"
     >
-      {/* 3 Glass KPI Summary Cards */}
+      {/* 3 Porcelain KPI Summary Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <GlassSurface variant="card" padding="md" className="flex items-center gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent-emerald-soft)] text-[var(--accent-emerald)]">
-            <Banknote className="h-6 w-6" aria-hidden="true" />
+        <GlassSurface
+          variant="porcelain"
+          padding="md"
+          className="flex items-center gap-4"
+        >
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] bg-[var(--accent-emerald-soft)] text-[var(--accent-emerald)]">
+            <Banknote strokeWidth={1.85} className="h-6 w-6" aria-hidden="true" />
           </div>
           <div className="min-w-0">
             <div className="text-[13px] font-semibold text-[var(--text-secondary)]">
@@ -111,9 +115,17 @@ export function BillsHistoryWorkspace({
           </div>
         </GlassSurface>
 
-        <GlassSurface variant="card" padding="md" className="flex items-center gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent-sky-soft)] text-[var(--accent-sky-text)]">
-            <ReceiptText className="h-6 w-6" aria-hidden="true" />
+        <GlassSurface
+          variant="porcelain"
+          padding="md"
+          className="flex items-center gap-4"
+        >
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] bg-[var(--accent-sky-soft)] text-[var(--accent-sky-text)]">
+            <ReceiptText
+              strokeWidth={1.85}
+              className="h-6 w-6"
+              aria-hidden="true"
+            />
           </div>
           <div className="min-w-0">
             <div className="text-[13px] font-semibold text-[var(--text-secondary)]">
@@ -128,9 +140,17 @@ export function BillsHistoryWorkspace({
           </div>
         </GlassSurface>
 
-        <GlassSurface variant="card" padding="md" className="flex items-center gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent-emerald-soft)] text-[var(--accent-emerald-text)]">
-            <BadgePercent className="h-6 w-6" aria-hidden="true" />
+        <GlassSurface
+          variant="porcelain"
+          padding="md"
+          className="flex items-center gap-4"
+        >
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] bg-[var(--accent-emerald-soft)] text-[var(--accent-emerald-text)]">
+            <BadgePercent
+              strokeWidth={1.85}
+              className="h-6 w-6"
+              aria-hidden="true"
+            />
           </div>
           <div className="min-w-0">
             <div className="text-[13px] font-semibold text-[var(--text-secondary)]">
@@ -143,15 +163,19 @@ export function BillsHistoryWorkspace({
         </GlassSurface>
       </div>
 
-      {/* Header + Invoice Search */}
+      {/* Header + Invoice Search Architectural Glass Panel */}
       <GlassSurface
         variant="panel"
         padding="md"
         className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
       >
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-sky-soft)] text-[var(--accent-sky-text)]">
-            <ClipboardList className="h-5 w-5" aria-hidden="true" />
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-[var(--accent-sky-soft)] text-[var(--accent-sky-text)]">
+            <ClipboardList
+              strokeWidth={1.85}
+              className="h-5 w-5"
+              aria-hidden="true"
+            />
           </div>
           <div>
             <h1 className="text-[20px] font-bold tracking-[-0.02em] text-[var(--text-primary)]">
@@ -165,40 +189,45 @@ export function BillsHistoryWorkspace({
           </div>
         </div>
 
-        <div className="relative flex flex-1 items-center sm:max-w-sm">
+        <search className="relative flex flex-1 items-center sm:max-w-sm">
           <Search
             aria-hidden="true"
+            strokeWidth={1.85}
             className="pointer-events-none absolute left-4 h-5 w-5 text-[var(--text-secondary)]"
           />
           <input
             type="search"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             aria-label="Search bills by invoice number, medicine, or payment method"
-            placeholder="Search invoice # or medicine..."
-            className="min-h-[48px] w-full rounded-xl border border-slate-900/10 bg-white/85 pl-12 pr-12 text-[15px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] shadow-xs transition-colors focus:border-[var(--accent-sky)] focus:bg-white focus:outline-none"
+            placeholder="Search invoice # or medicine…"
+            className="min-h-[48px] w-full rounded-[12px] border border-slate-900/12 bg-white/95 pl-12 pr-12 text-base font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] shadow-[var(--shadow-beautiful-sm)] transition-colors focus:border-[var(--accent-sky)] focus:bg-white focus:outline-none sm:text-[15px]"
           />
           {searchQuery ? (
             <button
               type="button"
               onClick={() => setSearchQuery("")}
               aria-label="Clear bill search"
-              className="absolute right-1.5 flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-slate-900/5 hover:text-[var(--text-primary)]"
+              className="tactile-press absolute right-1.5 flex h-11 w-11 items-center justify-center rounded-[10px] text-[var(--text-secondary)] hover:bg-slate-900/5 hover:text-[var(--text-primary)]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           ) : null}
-        </div>
+        </search>
       </GlassSurface>
 
-      {/* Chronological Invoice Cards */}
+      {/* Chronological Invoice Cards (Porcelain Elevation) */}
       {sortedFilteredSales.length === 0 ? (
         <GlassSurface
-          variant="card"
+          variant="porcelain"
           padding="lg"
           className="flex flex-col items-center justify-center gap-3 py-14 text-center"
         >
           <ReceiptText
+            strokeWidth={1.75}
             className="h-8 w-8 text-[var(--text-muted)]"
             aria-hidden="true"
           />
@@ -211,7 +240,7 @@ export function BillsHistoryWorkspace({
             <button
               type="button"
               onClick={() => setSearchQuery("")}
-              className="glass-pill min-h-[44px] rounded-xl px-4 text-[14px] font-semibold text-[var(--accent-sky-text)] hover:bg-white"
+              className="glass-pill tactile-press min-h-[44px] rounded-[12px] px-4 text-[14px] font-semibold text-[var(--accent-sky-text)] hover:bg-white"
             >
               Show all invoices
             </button>
@@ -222,7 +251,7 @@ export function BillsHistoryWorkspace({
           {sortedFilteredSales.map((sale) => (
             <GlassSurface
               key={sale.id}
-              variant="card"
+              variant="porcelain"
               padding="md"
               as="article"
               className="flex flex-col gap-4"
@@ -230,7 +259,7 @@ export function BillsHistoryWorkspace({
               {/* Top Row: Invoice # + Timestamp + Payment + Print CTA */}
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-900/6 pb-3">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="rounded-lg border border-slate-900/10 bg-white/90 px-3 py-1 font-mono text-[14px] font-bold text-[var(--text-primary)]">
+                  <span className="rounded-[10px] border border-slate-900/10 bg-slate-50 px-3 py-1 font-mono text-[14px] font-bold text-[var(--text-primary)]">
                     {sale.invoiceNumber}
                   </span>
                   <span className="tabular-nums text-[13px] font-medium text-[var(--text-secondary)]">
@@ -239,7 +268,7 @@ export function BillsHistoryWorkspace({
                   <span className="rounded-full border border-[var(--accent-sky-border)] bg-[var(--accent-sky-soft)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--accent-sky-text)]">
                     {sale.paymentMethod}
                   </span>
-                  <span className="rounded-full border border-slate-900/10 bg-white/80 px-2.5 py-0.5 text-[12px] font-semibold text-[var(--text-strong-muted)]">
+                  <span className="rounded-full border border-slate-900/10 bg-slate-100/80 px-2.5 py-0.5 text-[12px] font-semibold text-[var(--text-strong-muted)]">
                     {sale.discountLabel}
                   </span>
                 </div>
@@ -247,9 +276,13 @@ export function BillsHistoryWorkspace({
                 <button
                   type="button"
                   onClick={() => onPrintReceipt(sale)}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[var(--accent-emerald)] px-4 text-[14px] font-semibold text-white shadow-xs transition-colors hover:bg-[var(--accent-emerald-hover)]"
+                  className="tactile-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] bg-[var(--accent-emerald)] px-4 text-[14px] font-semibold text-white shadow-[var(--shadow-beautiful-sm)] hover:bg-[var(--accent-emerald-hover)]"
                 >
-                  <Printer className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <Printer
+                    strokeWidth={1.85}
+                    className="h-4 w-4 shrink-0"
+                    aria-hidden="true"
+                  />
                   <span>Print Slip</span>
                 </button>
               </div>
@@ -262,7 +295,7 @@ export function BillsHistoryWorkspace({
                 {sale.items.map((item, idx) => (
                   <li
                     key={`${sale.id}-${item.medicineId}-${item.soldUnitType}-${idx}`}
-                    className="glass-pill flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5"
+                    className="segmented-track flex items-center justify-between gap-3 rounded-[12px] px-3.5 py-2.5"
                   >
                     <div className="min-w-0">
                       <div className="truncate text-[14px] font-semibold text-[var(--text-primary)]">

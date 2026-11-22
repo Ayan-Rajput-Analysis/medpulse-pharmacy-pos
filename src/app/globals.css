@@ -22,6 +22,12 @@
     scroll-behavior: smooth;
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+
   body {
     background: var(--bg-mesh);
     background-color: var(--bg-canvas);
@@ -57,16 +63,15 @@
   background-color: var(--bg-canvas);
 }
 
-/* === FROSTED GLASS PRIMITIVES === */
+/* === ARCHITECTURAL GLASS & PORCELAIN SURFACES === */
 .glass-panel {
   background: var(--glass-bg-strong);
   border: 1px solid var(--glass-border-strong);
   box-shadow:
     var(--glass-specular-strong),
-    var(--glass-shadow-lg),
-    0 0 0 1px var(--glass-border-hairline);
-  -webkit-backdrop-filter: blur(22px) saturate(170%);
-  backdrop-filter: blur(22px) saturate(170%);
+    var(--shadow-beautiful-lg);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  backdrop-filter: blur(22px) saturate(165%);
 }
 
 .glass-card {
@@ -74,10 +79,40 @@
   border: 1px solid var(--glass-border);
   box-shadow:
     var(--glass-specular),
-    var(--glass-shadow),
-    0 0 0 1px var(--glass-border-hairline);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  backdrop-filter: blur(18px) saturate(160%);
+    var(--shadow-beautiful-md);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  backdrop-filter: blur(16px) saturate(150%);
+}
+
+.porcelain-card {
+  background: var(--surface-porcelain);
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  box-shadow:
+    var(--glass-specular-strong),
+    var(--shadow-beautiful-sm);
+}
+
+.porcelain-card-interactive {
+  transition:
+    transform var(--duration-base) var(--ease-out),
+    box-shadow var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out),
+    background-color var(--duration-base) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .porcelain-card-interactive:hover {
+    background: #ffffff;
+    box-shadow:
+      var(--glass-specular-strong),
+      var(--shadow-beautiful-md);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .porcelain-card-interactive {
+    transition-property: background-color, border-color, box-shadow;
+  }
 }
 
 .glass-pill {
@@ -85,13 +120,38 @@
   border: 1px solid var(--glass-border-subtle);
   box-shadow:
     var(--glass-specular),
-    var(--glass-shadow-sm),
-    0 0 0 1px var(--glass-border-hairline);
-  -webkit-backdrop-filter: blur(12px) saturate(145%);
-  backdrop-filter: blur(12px) saturate(145%);
+    var(--shadow-beautiful-sm);
 }
 
-/* === TYPOGRAPHY HELPERS === */
+.segmented-track {
+  background: var(--surface-recessed);
+  border: 1px solid rgba(15, 23, 42, 0.055);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.tactile-press {
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tactile-press:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tactile-press {
+    transition-property: background-color, border-color, color, box-shadow;
+  }
+}
+
+/* === TYPOGRAPHY & NUMERIC PRECISION === */
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
@@ -124,7 +184,7 @@
   background-clip: content-box;
 }
 
-/* === NATIVE TOP-LAYER MODAL DIALOGS === */
+/* === NATIVE TOP-LAYER MODAL DIALOGS (modern-web-guidance compliant) === */
 @layer components {
   dialog.medpulse-dialog {
     padding: 0;
@@ -137,25 +197,46 @@
     max-height: calc(100dvh - 2rem);
     overflow: visible;
     opacity: 0;
-    transform: translateY(6px) scale(0.97);
-    transition:
-      opacity var(--duration-base) var(--ease-out),
-      transform var(--duration-base) var(--ease-out),
-      overlay var(--duration-base) allow-discrete,
-      display var(--duration-base) allow-discrete;
+    transition-property: opacity, transform, overlay, display;
+    transition-duration: var(--duration-modal);
+    transition-timing-function: var(--ease-out);
+    transition-behavior: allow-discrete;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    dialog.medpulse-dialog {
+      transform: translateY(6px) scale(0.985);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    dialog.medpulse-dialog {
+      transition-property: opacity, overlay, display;
+      transition-duration: 100ms;
+    }
   }
 
   dialog.medpulse-dialog[open] {
     display: flex;
     flex-direction: column;
     opacity: 1;
-    transform: translateY(0) scale(1);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    dialog.medpulse-dialog[open] {
+      transform: translateY(0) scale(1);
+    }
   }
 
   @starting-style {
     dialog.medpulse-dialog[open] {
       opacity: 0;
-      transform: translateY(6px) scale(0.97);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      dialog.medpulse-dialog[open] {
+        transform: translateY(6px) scale(0.985);
+      }
     }
   }
 
@@ -164,15 +245,22 @@
   }
 
   dialog.medpulse-dialog::backdrop {
-    background: rgba(15, 23, 42, 0.36);
+    background: rgba(15, 23, 42, 0.34);
     -webkit-backdrop-filter: blur(6px);
     backdrop-filter: blur(6px);
+    overflow: hidden;
     overscroll-behavior: contain;
     opacity: 0;
-    transition:
-      opacity var(--duration-base) var(--ease-out),
-      overlay var(--duration-base) allow-discrete,
-      display var(--duration-base) allow-discrete;
+    transition-property: opacity, overlay, display;
+    transition-duration: var(--duration-modal);
+    transition-timing-function: var(--ease-out);
+    transition-behavior: allow-discrete;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    dialog.medpulse-dialog::backdrop {
+      transition-duration: 100ms;
+    }
   }
 
   dialog.medpulse-dialog[open]::backdrop {
@@ -183,21 +271,6 @@
     dialog.medpulse-dialog[open]::backdrop {
       opacity: 0;
     }
-  }
-}
-
-/* === REDUCED MOTION ACCESSIBILITY === */
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
-
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
   }
 }
 

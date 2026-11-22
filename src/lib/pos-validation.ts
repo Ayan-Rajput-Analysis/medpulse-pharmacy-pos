@@ -1,0 +1,99 @@
+import { z } from "zod";
+import type { MedicineCategory, PaymentMethod, SoldUnitType } from "@/types/pos";
+
+export const MEDICINE_CATEGORY_VALUES = [
+  "Tablet",
+  "Syrup",
+  "Injection",
+  "Drops",
+  "Cream",
+  "Surgical",
+] as const satisfies readonly MedicineCategory[];
+
+export const SOLD_UNIT_VALUES = [
+  "LOOSE",
+  "STRIP",
+  "BOX",
+] as const satisfies readonly SoldUnitType[];
+
+export const PAYMENT_METHOD_VALUES = [
+  "Cash",
+  "Card",
+  "JazzCash / EasyPaisa",
+] as const satisfies readonly PaymentMethod[];
+
+export const BillLineInputSchema = z.object({
+  medicineId: z.string().trim().min(1, "Medicine ID is required.").max(100),
+  unitType: z.enum(SOLD_UNIT_VALUES),
+  packQuantity: z.number().int().min(1, "Quantity must be at least 1.").max(100_000),
+  discountPercent: z.number().finite().min(0).max(100).default(0),
+  manualDiscountOverride: z.boolean().default(false),
+});
+
+export const BillCheckoutRequestSchema = z.object({
+  items: z
+    .array(BillLineInputSchema)
+    .min(1, "Add at least one medicine before passing a bill.")
+    .max(200, "Bill line limit exceeded."),
+  presetDiscountRate: z.number().finite().min(0).max(100).default(0),
+  paymentMethod: z.enum(PAYMENT_METHOD_VALUES),
+  discountLabel: z.string().trim().min(1).max(80).default("Standard"),
+});
+
+export const MedicineUpsertRequestSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Medicine name is required.")
+    .max(80, "Medicine name must be 80 characters or fewer."),
+  genericName: z
+    .string()
+    .trim()
+    .min(1, "Generic / salt name is required.")
+    .max(120, "Generic name must be 120 characters or fewer."),
+  category: z.enum(MEDICINE_CATEGORY_VALUES),
+  unitsPerStrip: z
+    .number()
+    .int("Units per Patta must be a whole number.")
+    .min(1, "Units per Patta must be at least 1.")
+    .max(1000, "Units per Patta cannot exceed 1,000."),
+  stripsPerBox: z
+    .number()
+    .int("Pattas per Dabbi must be a whole number.")
+    .min(1, "Pattas per Dabbi must be at least 1.")
+    .max(1000, "Pattas per Dabbi cannot exceed 1,000."),
+  unitPrice: z
+    .number()
+    .finite("Base unit price must be valid.")
+    .min(0.01, "Base unit price must be greater than Rs. 0.")
+    .max(1_000_000, "Base unit price exceeds allowed maximum."),
+  isDiscountEligible: z.boolean(),
+  stockQuantity: z
+    .number()
+    .int("Stock quantity must be a whole number of base units.")
+    .min(0, "Stock quantity cannot be negative.")
+    .max(1_000_000, "Stock quantity exceeds allowed maximum."),
+  minStockThreshold: z
+    .number()
+    .int("Low-stock alert threshold must be a whole number.")
+    .min(0, "Low-stock alert threshold cannot be negative.")
+    .max(100_000, "Threshold cannot exceed 100,000."),
+});
+
+export const RestockRequestSchema = z.object({
+  deltaBaseUnits: z
+    .number()
+    .int("Restock quantity must be a whole number.")
+    .min(1, "Restock quantity must be at least 1 unit.")
+    .max(1_000_000, "Restock quantity cannot exceed 1,000,000 units."),
+});
+
+export type BillLineInput = z.infer<typeof BillLineInputSchema>;
+export type BillCheckoutRequest = z.infer<typeof BillCheckoutRequestSchema>;
+export type MedicineUpsertRequest = z.infer<typeof MedicineUpsertRequestSchema>;
+export type RestockRequest = z.infer<typeof RestockRequestSchema>;
+
+export function getFirstZodErrorMessage(error: z.ZodError): string {
+  const first = error.issues[0];
+  return first?.message || "Invalid request payload.";
+}

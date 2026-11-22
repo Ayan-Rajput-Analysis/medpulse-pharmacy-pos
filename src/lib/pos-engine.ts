@@ -108,6 +108,22 @@ function getBaseSingleUnitNoun(category: MedicineCategory): string {
   }
 }
 
+export function getBaseUnitRateNoun(category: MedicineCategory): string {
+  switch (category) {
+    case "Tablet":
+      return "tab";
+    case "Syrup":
+    case "Drops":
+      return "bottle";
+    case "Injection":
+      return "vial";
+    case "Cream":
+      return "tube";
+    default:
+      return "unit";
+  }
+}
+
 export function getUnitLabel(
   medicine: Pick<Medicine, "unitsPerStrip" | "category">,
   unitType: SoldUnitType

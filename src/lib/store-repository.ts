@@ -26,6 +26,7 @@ export interface PosRepository {
   load(): PosStoreSnapshot;
   getServerSnapshot(): PosStoreSnapshot;
   save(medicines: Medicine[], sales: SaleRecord[]): PosStoreSnapshot;
+  applyExternalSnapshot(snapshot: PosStoreSnapshot): PosStoreSnapshot;
   resetToDemo(): PosStoreSnapshot;
   subscribe(listener: PosSyncListener): () => void;
 }
@@ -327,6 +328,24 @@ export class LocalPosRepository implements PosRepository {
     this.notifyListeners(snapshot);
     this.broadcast(snapshot);
     return snapshot;
+  }
+
+  applyExternalSnapshot(snapshot: PosStoreSnapshot): PosStoreSnapshot {
+    const sanitized = sanitizePosSnapshot(snapshot) ?? snapshot;
+    const prev = this.cachedSnapshot;
+    if (
+      prev &&
+      prev.updatedAt === sanitized.updatedAt &&
+      prev.medicines.length === sanitized.medicines.length &&
+      prev.sales.length === sanitized.sales.length
+    ) {
+      return prev;
+    }
+    this.cachedSnapshot = sanitized;
+    this.writeStorage(sanitized);
+    this.notifyListeners(sanitized);
+    this.broadcast(sanitized);
+    return sanitized;
   }
 
   resetToDemo(): PosStoreSnapshot {

@@ -1,25 +1,33 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { CheckCircle2, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, X } from "lucide-react";
 import { BillsHistoryWorkspace } from "@/components/bills/BillsHistoryWorkspace";
-import { LiveStockWorkspace } from "@/components/inventory/LiveStockWorkspace";
+import {
+  LiveStockWorkspace,
+  type InventoryFilter,
+} from "@/components/inventory/LiveStockWorkspace";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { PosTerminal } from "@/components/pos/PosTerminal";
 import { ThermalReceiptDialog } from "@/components/pos/ThermalReceiptDialog";
 import {
-  applyRestockToMedicine,
+  deleteServerMedicine,
+  fetchServerPosState,
+  postServerPassBill,
+  postServerResetDemo,
+  postServerRestock,
+  saveServerMedicine,
+  type BackendSyncStatus,
+} from "@/lib/pos-api-client";
+import {
   countLowAndOutStock,
   generateNextInvoiceNumber,
   isSameLocalDay,
-  passBillAtomic,
-  removeMedicineFromList,
   roundCurrency,
-  upsertMedicineInList,
   type MedicineUpsertInput,
   type PassBillResult,
 } from "@/lib/pos-engine";
-import { posRepository } from "@/lib/store-repository";
+import { posRepository, sanitizePosSnapshot } from "@/lib/store-repository";
 import type {
   ActiveTab,
   CartItem,
@@ -36,8 +44,14 @@ const emptySubscribe = () => () => {};
 const getIsClient = () => true;
 const getIsServer = () => false;
 
+export type InventoryMutationResult =
+  | { ok: true }
+  | { ok: false; error: string };
+
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("pos");
+  const [inventoryFilterOverride, setInventoryFilterOverride] =
+    useState<InventoryFilter>("all");
   const snapshot = useSyncExternalStore(
     subscribePosStore,
     getPosClientSnapshot,
@@ -49,13 +63,72 @@ export default function HomePage() {
     getIsServer
   );
 
+  const [syncStatus, setSyncStatus] = useState<BackendSyncStatus>("connecting");
   const [posResetKey, setPosResetKey] = useState(0);
   const [receiptSale, setReceiptSale] = useState<SaleRecord | null>(null);
+  const [isResetting, setIsResetting] = useState(false);
   const [demoResetToast, setDemoResetToast] = useState(false);
+  const [globalErrorToast, setGlobalErrorToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    let active = true;
+    let eventSource: EventSource | null = null;
+    let reconnectTimer: number | null = null;
+
+    const hydrateInitialState = async () => {
+      const outcome = await fetchServerPosState();
+      if (!active) return;
+      if (outcome.ok) {
+        posRepository.applyExternalSnapshot(outcome.snapshot);
+        setSyncStatus("live");
+      } else {
+        setSyncStatus("offline");
+      }
+    };
+
+    const connectEventStream = () => {
+      if (!active || typeof EventSource === "undefined") return;
+      eventSource?.close();
+      const source = new EventSource("/api/pos/events");
+      eventSource = source;
+
+      source.addEventListener("open", () => {
+        if (active) setSyncStatus("live");
+      });
+
+      source.addEventListener("snapshot", (event) => {
+        if (!active || !(event instanceof MessageEvent)) return;
+        try {
+          const parsed: unknown = JSON.parse(String(event.data));
+          const clean = sanitizePosSnapshot(parsed);
+          if (clean) {
+            posRepository.applyExternalSnapshot(clean);
+            setSyncStatus("live");
+          }
+        } catch {
+          // Ignore malformed SSE frame
+        }
+      });
+
+      source.onerror = () => {
+        if (!active) return;
+        setSyncStatus("offline");
+        source.close();
+        if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+        reconnectTimer = window.setTimeout(connectEventStream, 4000);
+      };
+    };
+
+    void hydrateInitialState();
+    connectEventStream();
+
     return () => {
+      active = false;
+      eventSource?.close();
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+      }
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
       }
@@ -86,63 +159,93 @@ export default function HomePage() {
     [hasMounted, sales]
   );
 
-  const handlePassBill = (payload: {
+  const handlePassBill = async (payload: {
     cart: CartItem[];
+    presetDiscountRate: number;
     paymentMethod: PaymentMethod;
     discountLabel: string;
-  }): PassBillResult => {
-    const latest = posRepository.load();
-    const freshInvoiceNumber = generateNextInvoiceNumber(latest.sales);
-    const result = passBillAtomic(
-      latest.medicines,
-      payload.cart,
-      payload.paymentMethod,
-      payload.discountLabel,
-      freshInvoiceNumber
-    );
+  }): Promise<PassBillResult> => {
+    setGlobalErrorToast(null);
+    const outcome = await postServerPassBill(payload);
 
-    if (!result.ok) {
-      return result;
+    if (!outcome.ok) {
+      if (outcome.networkFailure) {
+        setSyncStatus("offline");
+      }
+      return { ok: false, error: outcome.error };
     }
 
-    const nextSales = [result.sale, ...latest.sales];
-    posRepository.save(result.medicines, nextSales);
-    setReceiptSale(result.sale);
-    return result;
+    posRepository.applyExternalSnapshot(outcome.snapshot);
+    setSyncStatus("live");
+    setReceiptSale(outcome.sale);
+
+    return {
+      ok: true,
+      medicines: outcome.snapshot.medicines,
+      sale: outcome.sale,
+    };
   };
 
-  const handleRestock = (medicineId: string, deltaBaseUnits: number) => {
-    const latest = posRepository.load();
-    const result = applyRestockToMedicine(
-      latest.medicines,
-      medicineId,
-      deltaBaseUnits
-    );
-    if (!result.ok) return;
-    posRepository.save(result.medicines, latest.sales);
+  const handleRestock = async (
+    medicineId: string,
+    deltaBaseUnits: number
+  ): Promise<InventoryMutationResult> => {
+    setGlobalErrorToast(null);
+    const outcome = await postServerRestock(medicineId, deltaBaseUnits);
+    if (!outcome.ok) {
+      if (outcome.networkFailure) setSyncStatus("offline");
+      return { ok: false, error: outcome.error };
+    }
+    posRepository.applyExternalSnapshot(outcome.snapshot);
+    setSyncStatus("live");
+    return { ok: true };
   };
 
-  const handleSaveMedicine = (
+  const handleSaveMedicine = async (
     input: MedicineUpsertInput,
     existingId?: string
-  ) => {
-    const latest = posRepository.load();
-    const nextMedicines = upsertMedicineInList(
-      latest.medicines,
-      input,
-      existingId
-    );
-    posRepository.save(nextMedicines, latest.sales);
+  ): Promise<InventoryMutationResult> => {
+    setGlobalErrorToast(null);
+    const outcome = await saveServerMedicine(input, existingId);
+    if (!outcome.ok) {
+      if (outcome.networkFailure) setSyncStatus("offline");
+      return { ok: false, error: outcome.error };
+    }
+    posRepository.applyExternalSnapshot(outcome.snapshot);
+    setSyncStatus("live");
+    return { ok: true };
   };
 
-  const handleRemoveMedicine = (medicineId: string) => {
-    const latest = posRepository.load();
-    const nextMedicines = removeMedicineFromList(latest.medicines, medicineId);
-    posRepository.save(nextMedicines, latest.sales);
+  const handleRemoveMedicine = async (
+    medicineId: string
+  ): Promise<InventoryMutationResult> => {
+    setGlobalErrorToast(null);
+    const outcome = await deleteServerMedicine(medicineId);
+    if (!outcome.ok) {
+      if (outcome.networkFailure) setSyncStatus("offline");
+      return { ok: false, error: outcome.error };
+    }
+    posRepository.applyExternalSnapshot(outcome.snapshot);
+    setSyncStatus("live");
+    return { ok: true };
   };
 
-  const handleResetDemo = () => {
-    posRepository.resetToDemo();
+  const handleResetDemo = async () => {
+    if (isResetting) return;
+    setIsResetting(true);
+    setGlobalErrorToast(null);
+
+    const outcome = await postServerResetDemo();
+    setIsResetting(false);
+
+    if (!outcome.ok) {
+      setSyncStatus("offline");
+      setGlobalErrorToast(outcome.error);
+      return;
+    }
+
+    posRepository.applyExternalSnapshot(outcome.snapshot);
+    setSyncStatus("live");
     setReceiptSale(null);
     setPosResetKey((prev) => prev + 1);
     setDemoResetToast(true);
@@ -155,6 +258,11 @@ export default function HomePage() {
     }, 4000);
   };
 
+  const handleLowStockJump = () => {
+    setInventoryFilterOverride(lowStockCount > 0 ? "low" : "all");
+    setActiveTab("inventory");
+  };
+
   return (
     <>
       <div className="no-print flex min-h-screen flex-1 flex-col">
@@ -163,6 +271,9 @@ export default function HomePage() {
           onTabChange={setActiveTab}
           todaySalesRs={todaySalesRs}
           lowStockCount={lowStockCount}
+          syncStatus={syncStatus}
+          isResetting={isResetting}
+          onLowStockClick={handleLowStockJump}
           onResetDemo={handleResetDemo}
         />
 
@@ -179,7 +290,8 @@ export default function HomePage() {
 
           {activeTab === "inventory" ? (
             <LiveStockWorkspace
-              key={`inventory-${posResetKey}`}
+              key={`inventory-${posResetKey}-${inventoryFilterOverride}`}
+              initialFilter={inventoryFilterOverride}
               medicines={medicines}
               onRestock={handleRestock}
               onSaveMedicine={handleSaveMedicine}
@@ -196,13 +308,36 @@ export default function HomePage() {
           ) : null}
         </main>
 
+        {globalErrorToast ? (
+          <div
+            role="alert"
+            className="glass-panel fixed bottom-5 right-5 z-40 flex items-center gap-3 rounded-[18px] border border-[var(--status-rose-border)] bg-[var(--status-rose-bg)] px-4 py-3 text-[14px] font-semibold text-[var(--status-rose-text)]"
+          >
+            <AlertTriangle
+              strokeWidth={1.9}
+              className="h-5 w-5 shrink-0 text-[var(--status-rose)]"
+              aria-hidden="true"
+            />
+            <span>{globalErrorToast}</span>
+            <button
+              type="button"
+              onClick={() => setGlobalErrorToast(null)}
+              aria-label="Dismiss error notification"
+              className="tactile-press flex h-11 w-11 items-center justify-center rounded-[10px] hover:bg-black/5"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
+
         {demoResetToast ? (
           <div
             role="status"
             aria-live="polite"
-            className="glass-panel fixed bottom-5 right-5 z-40 flex items-center gap-3 rounded-2xl border border-[var(--accent-emerald-border)] px-4 py-3 text-[14px] font-semibold text-[var(--text-primary)] shadow-lg"
+            className="glass-panel fixed bottom-5 right-5 z-40 flex items-center gap-3 rounded-[18px] border border-[var(--accent-emerald-border)] px-4 py-3 text-[14px] font-semibold text-[var(--text-primary)]"
           >
             <CheckCircle2
+              strokeWidth={1.9}
               className="h-5 w-5 shrink-0 text-[var(--accent-emerald)]"
               aria-hidden="true"
             />
@@ -211,7 +346,7 @@ export default function HomePage() {
               type="button"
               onClick={() => setDemoResetToast(false)}
               aria-label="Dismiss reset confirmation"
-              className="flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-slate-900/5 hover:text-[var(--text-primary)]"
+              className="tactile-press flex h-11 w-11 items-center justify-center rounded-[10px] text-[var(--text-secondary)] hover:bg-slate-900/5 hover:text-[var(--text-primary)]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>

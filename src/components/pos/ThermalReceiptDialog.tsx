@@ -93,8 +93,8 @@ export function ThermalReceiptDialog({
         {/* Modal Header (Hidden on 80mm thermal print) */}
         <div className="no-print flex items-center justify-between gap-3 border-b border-slate-900/8 px-5 py-4">
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-emerald-soft)] text-[var(--accent-emerald)]">
-              <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[var(--accent-emerald-soft)] text-[var(--accent-emerald)]">
+              <CheckCircle2 strokeWidth={1.9} className="h-5 w-5" aria-hidden="true" />
             </div>
             <div className="min-w-0">
               <h2
@@ -115,18 +115,18 @@ export function ThermalReceiptDialog({
             type="button"
             onClick={onClose}
             aria-label="Close receipt dialog"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-900/10 bg-white/80 text-[var(--text-strong-muted)] transition-colors hover:bg-white hover:text-[var(--text-primary)]"
+            className="tactile-press flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] border border-slate-900/10 bg-white/85 text-[var(--text-strong-muted)] hover:bg-white hover:text-[var(--text-primary)]"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Scrollable 80mm Receipt Slip Surface */}
+        {/* Scrollable 80mm Receipt Slip Surface (with Scroll Containment) */}
         {sale ? (
-          <div className="thermal-dialog-scroll overflow-y-auto bg-slate-100/50 p-4 sm:p-5">
+          <div className="thermal-dialog-scroll overflow-y-auto overscroll-contain bg-slate-100/55 p-4 sm:p-5">
             <div
               id="thermal-receipt-print"
-              className="mx-auto w-full max-w-[310px] rounded-xl border border-slate-900/10 bg-white p-4 text-slate-950 shadow-sm"
+              className="mx-auto w-full max-w-[310px] rounded-[14px] border border-slate-900/10 bg-white p-4 text-slate-950 shadow-[var(--shadow-beautiful-sm)]"
             >
               {/* Store Header */}
               <div className="border-b border-dashed border-slate-400 pb-2.5 text-center">
@@ -169,14 +169,23 @@ export function ThermalReceiptDialog({
                 </div>
               </div>
 
-              {/* Itemized Table */}
+              {/* Itemized Semantic Table */}
               <div className="border-b border-dashed border-slate-400 py-2.5">
                 <table className="w-full border-collapse text-left text-[11px]">
+                  <caption className="sr-only">
+                    Purchased items for {sale.invoiceNumber}
+                  </caption>
                   <thead>
                     <tr className="border-b border-slate-300 text-[10px] font-bold uppercase tracking-wide text-slate-700">
-                      <th className="pb-1.5 pr-1">Item</th>
-                      <th className="pb-1.5 pr-1 text-right">Rate</th>
-                      <th className="pb-1.5 text-right">Net</th>
+                      <th scope="col" className="pb-1.5 pr-1">
+                        Item
+                      </th>
+                      <th scope="col" className="pb-1.5 pr-1 text-right">
+                        Rate
+                      </th>
+                      <th scope="col" className="pb-1.5 text-right">
+                        Net
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200/80">
@@ -253,7 +262,7 @@ export function ThermalReceiptDialog({
           <button
             type="button"
             onClick={onClose}
-            className="glass-pill min-h-[44px] rounded-xl px-4 text-[14px] font-semibold text-[var(--text-strong-muted)] transition-colors hover:bg-white hover:text-[var(--text-primary)]"
+            className="glass-pill tactile-press min-h-[44px] rounded-[12px] px-4 text-[14px] font-semibold text-[var(--text-strong-muted)] hover:bg-white hover:text-[var(--text-primary)]"
           >
             Close
           </button>
@@ -261,9 +270,9 @@ export function ThermalReceiptDialog({
             type="button"
             onClick={handlePrint}
             disabled={!sale}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[var(--accent-emerald)] px-5 text-[14px] font-semibold text-white shadow-xs transition-colors hover:bg-[var(--accent-emerald-hover)] disabled:opacity-50"
+            className="tactile-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] bg-[var(--accent-emerald)] px-5 text-[14px] font-semibold text-white shadow-[var(--shadow-beautiful-sm)] hover:bg-[var(--accent-emerald-hover)] disabled:opacity-50"
           >
-            <Printer className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <Printer strokeWidth={1.9} className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Print 80mm Slip</span>
           </button>
         </div>
