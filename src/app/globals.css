@@ -40,12 +40,12 @@
   }
 
   ::selection {
-    background: rgba(15, 118, 110, 0.16);
-    color: var(--text-primary);
+    background: var(--volt-lime);
+    color: var(--obsidian);
   }
 
   :focus-visible {
-    outline: 2px solid var(--accent-sky);
+    outline: 2px solid var(--obsidian);
     outline-offset: 2px;
   }
 
@@ -57,21 +57,55 @@
   }
 }
 
-/* === AMBIENT CLINICAL MESH BACKDROP === */
+/* === SAGE-EUCALYPTUS WALLPAPER & FRAMED BOARD SHELL === */
 .ambient-clinical-bg {
   background: var(--bg-mesh);
   background-color: var(--bg-canvas);
 }
 
+.medpulse-board-shell {
+  background: var(--bg-board);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 24px 60px -16px rgba(20, 21, 25, 0.22),
+    0 0 0 1px rgba(20, 21, 25, 0.08);
+}
+
+.obsidian-rail {
+  background: var(--obsidian);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 14px 30px -10px rgba(20, 21, 25, 0.35);
+}
+
+.volt-bento-card {
+  background: var(--volt-lime);
+  color: var(--obsidian);
+  border: 1px solid rgba(20, 21, 25, 0.09);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    var(--shadow-beautiful-sm);
+}
+
+.obsidian-bento-card {
+  background: var(--obsidian);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    var(--shadow-beautiful-md);
+}
+
 /* === ARCHITECTURAL GLASS & PORCELAIN SURFACES === */
 .glass-panel {
   background: var(--glass-bg-strong);
-  border: 1px solid var(--glass-border-strong);
+  border: 1px solid var(--glass-border);
   box-shadow:
     var(--glass-specular-strong),
-    var(--shadow-beautiful-lg);
-  -webkit-backdrop-filter: blur(22px) saturate(165%);
-  backdrop-filter: blur(22px) saturate(165%);
+    var(--shadow-beautiful-md);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: blur(20px) saturate(150%);
 }
 
 .glass-card {
@@ -79,14 +113,12 @@
   border: 1px solid var(--glass-border);
   box-shadow:
     var(--glass-specular),
-    var(--shadow-beautiful-md);
-  -webkit-backdrop-filter: blur(16px) saturate(150%);
-  backdrop-filter: blur(16px) saturate(150%);
+    var(--shadow-beautiful-sm);
 }
 
 .porcelain-card {
   background: var(--surface-porcelain);
-  border: 1px solid rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(20, 21, 25, 0.06);
   box-shadow:
     var(--glass-specular-strong),
     var(--shadow-beautiful-sm);
@@ -97,15 +129,26 @@
     transform var(--duration-base) var(--ease-out),
     box-shadow var(--duration-base) var(--ease-out),
     border-color var(--duration-base) var(--ease-out),
-    background-color var(--duration-base) var(--ease-out);
+    background-color var(--duration-base) var(--ease-out),
+    opacity var(--duration-base) var(--ease-out);
 }
 
-@media (hover: hover) {
+/* === IMAGE 2 (ANIMMASTERLIB.DEV/GRIDS) FOCUS STAGE & HOVER CHOREOGRAPHY === */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .porcelain-card-interactive:hover {
     background: #ffffff;
+    transform: translateY(-2px);
     box-shadow:
       var(--glass-specular-strong),
       var(--shadow-beautiful-md);
+  }
+
+  .porcelain-card-interactive:hover .med-studio-object {
+    transform: scale(1.06) translateY(-2px);
+  }
+
+  .med-grid-stage:hover .med-grid-item:not(:hover) {
+    opacity: 0.74;
   }
 }
 
@@ -116,17 +159,14 @@
 }
 
 .glass-pill {
-  background: var(--glass-bg-subtle);
-  border: 1px solid var(--glass-border-subtle);
-  box-shadow:
-    var(--glass-specular),
-    var(--shadow-beautiful-sm);
+  background: #ffffff;
+  border: 1px solid rgba(20, 21, 25, 0.08);
+  box-shadow: var(--shadow-beautiful-sm);
 }
 
 .segmented-track {
   background: var(--surface-recessed);
-  border: 1px solid rgba(15, 23, 42, 0.055);
-  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04);
+  border: 1px solid rgba(20, 21, 25, 0.06);
 }
 
 .tactile-press {
@@ -159,7 +199,7 @@
 /* === CUSTOM SUBTLE SCROLLBAR === */
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(15, 23, 42, 0.16) transparent;
+  scrollbar-color: rgba(20, 21, 25, 0.22) transparent;
 }
 
 *::-webkit-scrollbar {
@@ -172,14 +212,14 @@
 }
 
 *::-webkit-scrollbar-thumb {
-  background: rgba(15, 23, 42, 0.16);
+  background: rgba(20, 21, 25, 0.22);
   border-radius: 9999px;
   border: 2px solid transparent;
   background-clip: content-box;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: rgba(15, 23, 42, 0.28);
+  background: rgba(20, 21, 25, 0.36);
   border: 2px solid transparent;
   background-clip: content-box;
 }
@@ -245,7 +285,7 @@
   }
 
   dialog.medpulse-dialog::backdrop {
-    background: rgba(15, 23, 42, 0.34);
+    background: rgba(20, 21, 25, 0.44);
     -webkit-backdrop-filter: blur(6px);
     backdrop-filter: blur(6px);
     overflow: hidden;

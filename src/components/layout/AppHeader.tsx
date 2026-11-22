@@ -7,14 +7,15 @@ import {
   ClipboardList,
   HeartPulse,
   Package,
+  Plus,
   ReceiptText,
   RotateCcw,
+  Sparkles,
 } from "lucide-react";
 import { MotionConfig, motion } from "motion/react";
 import type { BackendSyncStatus } from "@/lib/pos-api-client";
 import { formatRs } from "@/lib/pos-engine";
 import type { ActiveTab } from "@/types/pos";
-import { GlassSurface } from "./GlassSurface";
 
 export interface AppHeaderProps {
   activeTab: ActiveTab;
@@ -24,19 +25,36 @@ export interface AppHeaderProps {
   syncStatus?: BackendSyncStatus;
   isResetting?: boolean;
   onLowStockClick?: () => void;
+  onQuickAddMedicineClick?: () => void;
   onResetDemo?: () => void;
 }
 
 interface NavTabItem {
   id: ActiveTab;
   label: string;
+  shortLabel: string;
   icon: typeof ReceiptText;
 }
 
 const NAV_TABS: NavTabItem[] = [
-  { id: "pos", label: "Counter POS", icon: ReceiptText },
-  { id: "inventory", label: "Live Stock", icon: Package },
-  { id: "bills", label: "Bills", icon: ClipboardList },
+  {
+    id: "pos",
+    label: "Counter POS",
+    shortLabel: "POS",
+    icon: ReceiptText,
+  },
+  {
+    id: "inventory",
+    label: "Live Stock",
+    shortLabel: "Stock",
+    icon: Package,
+  },
+  {
+    id: "bills",
+    label: "Bills",
+    shortLabel: "Bills",
+    icon: ClipboardList,
+  },
 ];
 
 function getSyncLabel(status: BackendSyncStatus): {
@@ -46,7 +64,7 @@ function getSyncLabel(status: BackendSyncStatus): {
   if (status === "live") {
     return {
       text: "Live server sync",
-      dotClass: "bg-[var(--accent-emerald-bright)]",
+      dotClass: "bg-[#E4F774]",
     };
   }
   if (status === "offline") {
@@ -57,10 +75,146 @@ function getSyncLabel(status: BackendSyncStatus): {
   }
   return {
     text: "Connecting…",
-    dotClass: "bg-[var(--accent-sky)]",
+    dotClass: "bg-sky-400",
   };
 }
 
+/**
+ * Image 1 Left Vertical Dark Obsidian Sidebar Dock (Responsive: top bar on mobile, vertical rail on lg+)
+ */
+export function ObsidianSidebarRail({
+  activeTab,
+  onTabChange,
+  syncStatus = "connecting",
+  isResetting = false,
+  onResetDemo,
+}: Pick<
+  AppHeaderProps,
+  "activeTab" | "onTabChange" | "syncStatus" | "isResetting" | "onResetDemo"
+>) {
+  const syncInfo = getSyncLabel(syncStatus);
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <aside
+        aria-label="Workspace dock"
+        className="no-print obsidian-rail flex w-full items-center justify-between gap-2 rounded-[22px] px-3 py-2.5 lg:sticky lg:top-5 lg:h-[calc(100vh-3.5rem)] lg:w-[78px] lg: shrink-0 lg:flex-col lg:px-2.5 lg:py-4"
+      >
+        {/* Top Brand Emblem (Circular ring like Image 1) */}
+        <div className="flex items-center gap-2.5 lg:flex-col">
+          <div
+            title="MedPulse Pharmacy POS"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-white/85 bg-[#1D1F26] text-[#E4F774] shadow-sm"
+          >
+            <HeartPulse className="h-5 w-5" strokeWidth={2.1} aria-hidden="true" />
+          </div>
+          <div className="lg:hidden">
+            <div className="text-[15px] font-bold leading-tight text-white">
+              MedPulse
+            </div>
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-white/70">
+              <span
+                aria-hidden="true"
+                className={`h-1.5 w-1.5 rounded-full ${syncInfo.dotClass}`}
+              />
+              <span>{syncInfo.text}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Center Navigation Icons (Vertical Rail on Desktop, Horizontal on Mobile) */}
+        <nav
+          aria-label="Primary workspace navigation"
+          className="flex items-center gap-1.5 lg:flex-col lg:gap-3"
+        >
+          {NAV_TABS.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => onTabChange(tab.id)}
+                aria-current={isActive ? "page" : undefined}
+                aria-label={tab.label}
+                title={tab.label}
+                className={`tactile-press group relative flex min-h-[46px] min-w-[46px] flex-col items-center justify-center rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors lg:h-[52px] lg:w-[52px] lg:px-0 ${
+                  isActive
+                    ? "text-white"
+                    : "text-white/60 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                {isActive ? (
+                  <motion.span
+                    layoutId="medpulse-obsidian-rail-pill"
+                    transition={{
+                      type: "spring",
+                      duration: 0.35,
+                      bounce: 0,
+                    }}
+                    className="absolute inset-0 rounded-full border border-white/15 bg-[#2B2E37] shadow-inner"
+                  />
+                ) : null}
+                <Icon
+                  aria-hidden="true"
+                  strokeWidth={isActive ? 2.1 : 1.75}
+                  className={`relative z-10 h-5 w-5 shrink-0 ${
+                    isActive ? "text-[#E4F774]" : "text-current"
+                  }`}
+                />
+                <span className="relative z-10 mt-0.5 text-[10px] leading-none lg:sr-only">
+                  {tab.shortLabel}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Bottom Status + Quick Reset + Pharmacist Avatar */}
+        <div className="flex items-center gap-2 lg:flex-col lg:gap-3">
+          <div
+            title={syncInfo.text}
+            className="hidden flex-col items-center gap-1 rounded-full bg-white/8 px-2.5 py-1.5 text-[10px] font-medium text-white/75 lg:flex"
+          >
+            <span
+              aria-hidden="true"
+              className={`h-2 w-2 rounded-full ${syncInfo.dotClass}`}
+            />
+            <span className="sr-only">{syncInfo.text}</span>
+          </div>
+
+          <button
+            type="button"
+            onClick={onResetDemo}
+            disabled={!onResetDemo || isResetting}
+            aria-label="Reset Demo"
+            title="Reset demo catalog and bills"
+            className="tactile-press flex h-11 w-11 items-center justify-center rounded-full border border-white/12 bg-white/8 text-white/80 hover:bg-white/15 hover:text-white disabled:opacity-45"
+          >
+            <RotateCcw
+              strokeWidth={1.85}
+              className={`h-4 w-4 ${isResetting ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+          </button>
+
+          <div
+            aria-hidden="true"
+            title="Store Admin · MedPulse Counter"
+            className="hidden h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-[#E4F774] text-[12px] font-bold text-[#141519] lg:flex"
+          >
+            MP
+          </div>
+        </div>
+      </aside>
+    </MotionConfig>
+  );
+}
+
+/**
+ * Image 1 Top Editorial Header inside the Alabaster App Board
+ */
 export function AppHeader({
   activeTab,
   onTabChange,
@@ -69,178 +223,163 @@ export function AppHeader({
   syncStatus = "connecting",
   isResetting = false,
   onLowStockClick,
+  onQuickAddMedicineClick,
   onResetDemo,
 }: AppHeaderProps) {
   const hasLowStock = lowStockCount > 0;
   const syncInfo = getSyncLabel(syncStatus);
 
   return (
-    <MotionConfig reducedMotion="user">
-      <div className="no-print sticky top-3 z-30 mx-auto w-full max-w-[1440px] px-4 pt-3 sm:px-6">
-        <GlassSurface
-          variant="panel"
-          as="header"
-          className="px-4 py-3 sm:px-5 sm:py-3"
-        >
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            {/* Row 1 Left: Store Brand + Live Server Status + Mobile Reset */}
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div
-                  aria-hidden="true"
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-[var(--accent-emerald)] text-white shadow-[var(--shadow-beautiful-sm)]"
-                >
-                  <HeartPulse className="h-5 w-5" strokeWidth={2} />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[18px] font-bold leading-tight tracking-[-0.02em] text-[var(--text-primary)]">
-                    MedPulse
-                  </div>
-                  <div className="mt-0.5 flex items-center gap-1.5 text-[12px] font-medium leading-tight text-[var(--text-secondary)]">
-                    <span
-                      aria-hidden="true"
-                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${syncInfo.dotClass}`}
-                    />
-                    <span className="truncate">{syncInfo.text}</span>
-                  </div>
-                </div>
-              </div>
+    <header className="no-print flex flex-col gap-4 border-b border-slate-900/7 pb-4">
+      <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+        {/* Left Editorial Display Title with Inline Badges (Directly referencing Image 1) */}
+        <div>
+          <div className="mb-1 flex items-center gap-2 text-[12px] font-semibold text-[var(--text-secondary)]">
+            <span className="font-bold text-[var(--text-primary)]">
+              MedPulse
+            </span>
+            <span>·</span>
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 rounded-full bg-[#16A34A]"
+              />
+              <span>{syncInfo.text}</span>
+            </span>
+          </div>
 
-              {/* Compact Reset Button on Small Screens */}
-              <button
-                type="button"
-                onClick={onResetDemo}
-                disabled={!onResetDemo || isResetting}
-                aria-label="Reset demo data"
-                className="glass-pill tactile-press inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-[12px] px-2.5 text-[13px] font-semibold text-[var(--text-strong-muted)] hover:bg-white hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-55 sm:px-3.5 lg:hidden"
-              >
-                <RotateCcw
-                  strokeWidth={1.85}
-                  className={`h-4 w-4 ${isResetting ? "animate-spin" : ""}`}
-                  aria-hidden="true"
-                />
-                <span className="hidden sm:inline">
-                  {isResetting ? "Resetting…" : "Reset Demo"}
-                </span>
-              </button>
-            </div>
-
-            {/* Center: Concentric 3-Tab Segmented Navigation Dock (12px inner + 6px pad = 18px outer) */}
-            <nav
-              aria-label="Primary workspace navigation"
-              className="segmented-track flex w-full items-center gap-1 rounded-[18px] p-1.5 lg:w-auto"
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[24px] font-bold leading-[1.18] tracking-[-0.03em] text-[#141519] sm:text-[30px]">
+            <span>Managing</span>
+            <span
+              aria-hidden="true"
+              className="inline-flex h-8 w-10 items-center justify-center rounded-full border border-slate-900/10 bg-[#F2F3F0] text-[#141519] shadow-2xs"
             >
-              {NAV_TABS.map((tab) => {
-                const Icon = tab.icon;
-                const isActive = activeTab === tab.id;
+              <HeartPulse className="h-4 w-4" strokeWidth={2} />
+            </span>
+            <span>Store Billing</span>
+            <span>and</span>
+            <span
+              aria-hidden="true"
+              className="inline-flex h-8 w-11 items-center justify-center rounded-full bg-[#E4F774] text-[#141519] shadow-2xs"
+            >
+              <Sparkles className="h-4 w-4" strokeWidth={2} />
+            </span>
+            <span>Live Stock</span>
+          </div>
+        </div>
 
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => onTabChange(tab.id)}
-                    aria-current={isActive ? "page" : undefined}
-                    className={`tactile-press relative flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-[12px] px-2.5 py-2 text-[13px] font-semibold sm:gap-2 sm:px-4 sm:text-[14px] lg:flex-initial ${
-                      isActive
-                        ? "text-[var(--text-primary)]"
-                        : "text-[var(--text-strong-muted)] hover:bg-white/60 hover:text-[var(--text-primary)]"
-                    }`}
-                  >
-                    {isActive ? (
-                      <motion.span
-                        layoutId="medpulse-header-tab-pill"
-                        transition={{
-                          type: "spring",
-                          duration: 0.35,
-                          bounce: 0,
-                        }}
-                        className="absolute inset-0 rounded-[12px] border border-transparent bg-white shadow-[var(--shadow-beautiful-sm)]"
-                      />
-                    ) : null}
-                    <Icon
-                      aria-hidden="true"
-                      strokeWidth={isActive ? 2 : 1.75}
-                      className={`relative z-10 h-4 w-4 shrink-0 ${
-                        isActive
-                          ? "text-[var(--accent-emerald)]"
-                          : "text-[var(--text-secondary)]"
-                      }`}
-                    />
-                    <span className="relative z-10 whitespace-nowrap">
-                      {tab.label}
-                    </span>
-                  </button>
-                );
-              })}
-            </nav>
-
-            {/* Right: Live KPI Status Pills + Reset Demo */}
-            <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
-              <div className="flex flex-wrap items-center gap-2">
-                {/* Today's Sales KPI Pill */}
-                <div className="glass-pill inline-flex min-h-[44px] items-center gap-2 rounded-[12px] px-3.5">
-                  <Banknote
-                    strokeWidth={1.85}
-                    className="h-4 w-4 shrink-0 text-[var(--accent-emerald-bright)]"
-                    aria-hidden="true"
-                  />
-                  <span className="text-[12px] font-medium text-[var(--text-secondary)]">
-                    Today<span className="sr-only">&apos;s sales</span>
-                  </span>
-                  <span className="tabular-nums text-[14px] font-bold text-[var(--text-primary)]">
-                    {formatRs(todaySalesRs)}
-                  </span>
-                </div>
-
-                {/* Actionable Low Stock Pill (jumps straight to Live Stock filter) */}
+        {/* Right Controls: Segmented Tab Switcher + Live Sales + Low Stock + Obsidian Primary CTA */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Accessible Workspace Tab Pills (Mirrors top pill bar in Image 1) */}
+          <nav
+            aria-label="Workspace view switcher"
+            className="flex items-center gap-1.5 rounded-full bg-[#F2F3F0] p-1"
+          >
+            {NAV_TABS.map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              return (
                 <button
+                  key={tab.id}
                   type="button"
-                  onClick={onLowStockClick}
-                  title="View low and out-of-stock medicines"
-                  className={`tactile-press inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border px-3.5 text-[13px] font-semibold ${
-                    hasLowStock
-                      ? "border-[var(--status-amber-border)] bg-[var(--status-amber-bg)] text-[var(--status-amber-text)] hover:brightness-97"
-                      : "border-[var(--accent-emerald-border)] bg-[var(--accent-emerald-soft)] text-[var(--accent-emerald-text)] hover:brightness-97"
+                  onClick={() => onTabChange(tab.id)}
+                  aria-current={isActive ? "page" : undefined}
+                  className={`tactile-press inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors ${
+                    isActive
+                      ? "bg-[#141519] text-white shadow-xs"
+                      : "text-[#272932] hover:bg-white/80 hover:text-[#141519]"
                   }`}
                 >
-                  {hasLowStock ? (
-                    <AlertTriangle
-                      strokeWidth={1.9}
-                      className="h-4 w-4 shrink-0 text-[var(--status-amber)]"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <CheckCircle2
-                      strokeWidth={1.9}
-                      className="h-4 w-4 shrink-0 text-[var(--accent-emerald-bright)]"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <span className="tabular-nums font-bold">{lowStockCount}</span>
-                  <span>
-                    Low Stock<span className="sr-only"> medicines</span>
-                  </span>
+                  <Icon
+                    aria-hidden="true"
+                    strokeWidth={1.9}
+                    className={`h-3.5 w-3.5 ${
+                      isActive ? "text-[#E4F774]" : "text-[var(--text-secondary)]"
+                    }`}
+                  />
+                  <span>{tab.label}</span>
                 </button>
-              </div>
+              );
+            })}
+          </nav>
 
-              {/* Desktop Reset Demo Button */}
-              <button
-                type="button"
-                onClick={onResetDemo}
-                disabled={!onResetDemo || isResetting}
-                className="glass-pill tactile-press hidden min-h-[44px] items-center gap-2 rounded-[12px] px-3.5 text-[13px] font-semibold text-[var(--text-strong-muted)] hover:bg-white hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-55 lg:inline-flex"
-              >
-                <RotateCcw
-                  strokeWidth={1.85}
-                  className={`h-4 w-4 shrink-0 ${isResetting ? "animate-spin" : ""}`}
-                  aria-hidden="true"
-                />
-                <span>{isResetting ? "Resetting…" : "Reset Demo"}</span>
-              </button>
-            </div>
+          {/* Today's Sales KPI Pill */}
+          <div className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-slate-900/10 bg-white px-3.5 shadow-2xs">
+            <Banknote
+              strokeWidth={1.85}
+              className="h-4 w-4 shrink-0 text-[#141519]"
+              aria-hidden="true"
+            />
+            <span className="text-[12px] font-medium text-[var(--text-secondary)]">
+              Today<span className="sr-only">&apos;s sales</span>
+            </span>
+            <span className="tabular-nums text-[14px] font-bold text-[#141519]">
+              {formatRs(todaySalesRs)}
+            </span>
           </div>
-        </GlassSurface>
+
+          {/* Actionable Low Stock Pill */}
+          <button
+            type="button"
+            onClick={onLowStockClick}
+            title="View low and out-of-stock medicines"
+            className={`tactile-press inline-flex min-h-[44px] items-center gap-2 rounded-full border px-3.5 text-[13px] font-semibold ${
+              hasLowStock
+                ? "border-[#141519]/15 bg-[#E4F774] text-[#141519] hover:brightness-97"
+                : "border-slate-900/10 bg-[#F2F3F0] text-[#141519]"
+            }`}
+          >
+            {hasLowStock ? (
+              <AlertTriangle
+                strokeWidth={2}
+                className="h-4 w-4 shrink-0 text-[#141519]"
+                aria-hidden="true"
+              />
+            ) : (
+              <CheckCircle2
+                strokeWidth={2}
+                className="h-4 w-4 shrink-0 text-[#16A34A]"
+                aria-hidden="true"
+              />
+            )}
+            <span className="tabular-nums font-bold">{lowStockCount}</span>
+            <span>
+              Low Stock<span className="sr-only"> medicines</span>
+            </span>
+          </button>
+
+          {/* Reset Demo Pill Button */}
+          <button
+            type="button"
+            onClick={onResetDemo}
+            disabled={!onResetDemo || isResetting}
+            className="tactile-press inline-flex min-h-[44px] items-center gap-2 rounded-full border border-slate-900/10 bg-white px-3.5 text-[13px] font-semibold text-[#141519] shadow-2xs hover:bg-[#F2F3F0] disabled:cursor-not-allowed disabled:opacity-55"
+          >
+            <RotateCcw
+              strokeWidth={1.85}
+              className={`h-4 w-4 shrink-0 ${isResetting ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+            <span>{isResetting ? "Resetting…" : "Reset Demo"}</span>
+          </button>
+
+          {/* Dark Obsidian Pill CTA (Mirrors "+ Create a New Scenario" in Image 1) */}
+          {onQuickAddMedicineClick ? (
+            <button
+              type="button"
+              onClick={onQuickAddMedicineClick}
+              className="tactile-press hidden min-h-[44px] items-center gap-2 rounded-full bg-[#141519] px-4 text-[13px] font-semibold text-white shadow-sm hover:bg-[#23252D] sm:inline-flex"
+            >
+              <Plus
+                strokeWidth={2.2}
+                className="h-4 w-4 text-[#E4F774]"
+                aria-hidden="true"
+              />
+              <span>Manage Stock</span>
+            </button>
+          ) : null}
+        </div>
       </div>
-    </MotionConfig>
+    </header>
   );
 }

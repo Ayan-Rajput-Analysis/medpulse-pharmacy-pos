@@ -8,7 +8,7 @@ export type MedicineCategory =
 
 export type SoldUnitType = 'LOOSE' | 'STRIP' | 'BOX';
 
-export type PaymentMethod = 'Cash' | 'Card' | 'JazzCash / EasyPaisa';
+export type PaymentMethod = 'Cash' | 'Debit Card' | 'JazzCash';
 
 export interface Medicine {
   id: string;

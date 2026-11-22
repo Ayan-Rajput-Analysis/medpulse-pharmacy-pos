@@ -299,7 +299,7 @@ export function createSeedSales(referenceDate: Date = new Date()): SaleRecord[] 
       subtotal: 750,
       discountAmount: 31.8,
       totalAmount: 718.2,
-      paymentMethod: "JazzCash / EasyPaisa",
+      paymentMethod: "JazzCash",
       discountLabel: "12% Eligible",
       createdAt: sameDayTimestamp(referenceDate, 45),
     },

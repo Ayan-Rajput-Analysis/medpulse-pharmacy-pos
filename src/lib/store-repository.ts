@@ -58,11 +58,12 @@ const VALID_CATEGORIES = new Set<MedicineCategory>([
 
 const VALID_UNIT_TYPES = new Set<SoldUnitType>(["LOOSE", "STRIP", "BOX"]);
 
-const VALID_PAYMENT_METHODS = new Set<PaymentMethod>([
-  "Cash",
-  "Card",
-  "JazzCash / EasyPaisa",
-]);
+function normalizePaymentMethod(raw: unknown): PaymentMethod | null {
+  if (raw === "Cash") return "Cash";
+  if (raw === "Debit Card" || raw === "Card") return "Debit Card";
+  if (raw === "JazzCash" || raw === "JazzCash / EasyPaisa") return "JazzCash";
+  return null;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -175,7 +176,7 @@ function sanitizeSaleRecord(raw: unknown): SaleRecord | null {
   const subtotal = asFiniteNumber(raw.subtotal);
   const discountAmount = asFiniteNumber(raw.discountAmount);
   const totalAmount = asFiniteNumber(raw.totalAmount);
-  const paymentMethod = raw.paymentMethod;
+  const paymentMethod = normalizePaymentMethod(raw.paymentMethod);
   const discountLabel =
     typeof raw.discountLabel === "string" ? raw.discountLabel.trim() : "Standard";
   const createdAt = asNonEmptyString(raw.createdAt);
@@ -187,8 +188,7 @@ function sanitizeSaleRecord(raw: unknown): SaleRecord | null {
     subtotal === null ||
     discountAmount === null ||
     totalAmount === null ||
-    typeof paymentMethod !== "string" ||
-    !VALID_PAYMENT_METHODS.has(paymentMethod as PaymentMethod) ||
+    paymentMethod === null ||
     !createdAt
   ) {
     return null;
@@ -209,7 +209,7 @@ function sanitizeSaleRecord(raw: unknown): SaleRecord | null {
     subtotal: roundCurrency(Math.max(0, subtotal)),
     discountAmount: roundCurrency(Math.max(0, discountAmount)),
     totalAmount: roundCurrency(Math.max(0, totalAmount)),
-    paymentMethod: paymentMethod as PaymentMethod,
+    paymentMethod,
     discountLabel: discountLabel || "Standard",
     createdAt,
   };

@@ -7,7 +7,7 @@ import {
   LiveStockWorkspace,
   type InventoryFilter,
 } from "@/components/inventory/LiveStockWorkspace";
-import { AppHeader } from "@/components/layout/AppHeader";
+import { AppHeader, ObsidianSidebarRail } from "@/components/layout/AppHeader";
 import { PosTerminal } from "@/components/pos/PosTerminal";
 import { ThermalReceiptDialog } from "@/components/pos/ThermalReceiptDialog";
 import {
@@ -265,48 +265,73 @@ export default function HomePage() {
 
   return (
     <>
-      <div className="no-print flex min-h-screen flex-1 flex-col">
-        <AppHeader
-          activeTab={activeTab}
-          onTabChange={setActiveTab}
-          todaySalesRs={todaySalesRs}
-          lowStockCount={lowStockCount}
-          syncStatus={syncStatus}
-          isResetting={isResetting}
-          onLowStockClick={handleLowStockJump}
-          onResetDemo={handleResetDemo}
-        />
+      {/* Outer Sage-Eucalyptus Frame + Rounded Alabaster Board Shell (Image 1 Reference) */}
+      <div className="no-print mx-auto flex min-h-screen w-full max-w-[1520px] flex-1 flex-col p-2 sm:p-4 lg:p-5">
+        <div className="medpulse-board-shell flex flex-1 flex-col gap-4 rounded-[26px] p-3 sm:rounded-[32px] sm:p-5 lg:flex-row lg:gap-6 lg:p-6">
+          {/* Left Vertical Obsidian Sidebar Dock */}
+          <ObsidianSidebarRail
+            activeTab={activeTab}
+            onTabChange={setActiveTab}
+            syncStatus={syncStatus}
+            isResetting={isResetting}
+            onResetDemo={handleResetDemo}
+          />
 
-        <main className="flex-1">
-          <div hidden={activeTab !== "pos"} aria-hidden={activeTab !== "pos"}>
-            <PosTerminal
-              key={posResetKey}
-              isActive={activeTab === "pos"}
-              medicines={medicines}
-              nextInvoiceNumber={nextInvoiceNumber}
-              onPassBill={handlePassBill}
+          {/* Main Workspace Canvas inside the Framed Board */}
+          <div className="flex min-w-0 flex-1 flex-col gap-5">
+            <AppHeader
+              activeTab={activeTab}
+              onTabChange={setActiveTab}
+              todaySalesRs={todaySalesRs}
+              lowStockCount={lowStockCount}
+              syncStatus={syncStatus}
+              isResetting={isResetting}
+              onLowStockClick={handleLowStockJump}
+              onQuickAddMedicineClick={() => {
+                setInventoryFilterOverride("all");
+                setActiveTab("inventory");
+              }}
+              onResetDemo={handleResetDemo}
             />
+
+            <main className="flex-1">
+              <div
+                hidden={activeTab !== "pos"}
+                aria-hidden={activeTab !== "pos"}
+              >
+                <PosTerminal
+                  key={posResetKey}
+                  isActive={activeTab === "pos"}
+                  medicines={medicines}
+                  todaySalesRs={todaySalesRs}
+                  lowStockCount={lowStockCount}
+                  nextInvoiceNumber={nextInvoiceNumber}
+                  onLowStockClick={handleLowStockJump}
+                  onPassBill={handlePassBill}
+                />
+              </div>
+
+              {activeTab === "inventory" ? (
+                <LiveStockWorkspace
+                  key={`inventory-${posResetKey}-${inventoryFilterOverride}`}
+                  initialFilter={inventoryFilterOverride}
+                  medicines={medicines}
+                  onRestock={handleRestock}
+                  onSaveMedicine={handleSaveMedicine}
+                  onRemoveMedicine={handleRemoveMedicine}
+                />
+              ) : null}
+
+              {activeTab === "bills" ? (
+                <BillsHistoryWorkspace
+                  key={`bills-${posResetKey}`}
+                  sales={sales}
+                  onPrintReceipt={(sale) => setReceiptSale(sale)}
+                />
+              ) : null}
+            </main>
           </div>
-
-          {activeTab === "inventory" ? (
-            <LiveStockWorkspace
-              key={`inventory-${posResetKey}-${inventoryFilterOverride}`}
-              initialFilter={inventoryFilterOverride}
-              medicines={medicines}
-              onRestock={handleRestock}
-              onSaveMedicine={handleSaveMedicine}
-              onRemoveMedicine={handleRemoveMedicine}
-            />
-          ) : null}
-
-          {activeTab === "bills" ? (
-            <BillsHistoryWorkspace
-              key={`bills-${posResetKey}`}
-              sales={sales}
-              onPrintReceipt={(sale) => setReceiptSale(sale)}
-            />
-          ) : null}
-        </main>
+        </div>
 
         {globalErrorToast ? (
           <div
@@ -334,11 +359,11 @@ export default function HomePage() {
           <div
             role="status"
             aria-live="polite"
-            className="glass-panel fixed bottom-5 right-5 z-40 flex items-center gap-3 rounded-[18px] border border-[var(--accent-emerald-border)] px-4 py-3 text-[14px] font-semibold text-[var(--text-primary)]"
+            className="obsidian-bento-card fixed bottom-5 right-5 z-40 flex items-center gap-3 rounded-full px-5 py-3 text-[14px] font-semibold text-white shadow-xl"
           >
             <CheckCircle2
-              strokeWidth={1.9}
-              className="h-5 w-5 shrink-0 text-[var(--accent-emerald)]"
+              strokeWidth={2}
+              className="h-5 w-5 shrink-0 text-[#E4F774]"
               aria-hidden="true"
             />
             <span>Demo catalog &amp; today&apos;s bills restored.</span>
@@ -346,7 +371,7 @@ export default function HomePage() {
               type="button"
               onClick={() => setDemoResetToast(false)}
               aria-label="Dismiss reset confirmation"
-              className="tactile-press flex h-11 w-11 items-center justify-center rounded-[10px] text-[var(--text-secondary)] hover:bg-slate-900/5 hover:text-[var(--text-primary)]"
+              className="tactile-press flex h-9 w-9 items-center justify-center rounded-full text-white/75 hover:bg-white/15 hover:text-white"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>

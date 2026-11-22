@@ -89,12 +89,17 @@ test("unit multipliers, available units, currency formatting, and pack breakdown
   assert.deepEqual(getAvailableUnits(amoxil), ["LOOSE", "BOX"]);
   assert.deepEqual(getAvailableUnits(tobradex), ["LOOSE"]);
 
-  assert.equal(formatPackBreakdown(545, brufen), "2 Dabbi · 4 Patta · 5 Loose");
-  assert.equal(formatPackBreakdown(10, brufen), "1 Patta");
+  assert.equal(
+    formatPackBreakdown(545, brufen),
+    "2 Full Box · 4 Tablet Pack · 5 Loose"
+  );
+  assert.equal(formatPackBreakdown(10, brufen), "1 Tablet Pack");
   assert.equal(formatPackBreakdown(8, brufen), "8 Loose");
-  assert.equal(formatPackBreakdown(14, amoxil), "1 Dabbi · 2 units");
+  assert.equal(formatPackBreakdown(14, amoxil), "1 Full Box · 2 units");
   assert.equal(formatPackBreakdown(8, amoxil), "8 units");
   assert.equal(formatPackBreakdown(0, brufen), "0 units");
+  assert.equal(getUnitLabel(brufen, "STRIP"), "Tablet Pack");
+  assert.equal(getUnitLabel(brufen, "BOX"), "Full Box");
 
   assert.equal(formatRs(14), "Rs. 14");
   assert.equal(formatRs(12.6), "Rs. 12.60");
@@ -239,7 +244,7 @@ test("selective discount preset + per-row manual override + reset + atomic rollb
   const failedBill = passBillAtomic(
     medicines,
     invalidCart,
-    "Card",
+    "Debit Card",
     "10% Eligible",
     "INV-2026-0003"
   );

@@ -18,9 +18,17 @@ export const SOLD_UNIT_VALUES = [
 
 export const PAYMENT_METHOD_VALUES = [
   "Cash",
-  "Card",
-  "JazzCash / EasyPaisa",
+  "Debit Card",
+  "JazzCash",
 ] as const satisfies readonly PaymentMethod[];
+
+const PaymentMethodInputSchema = z
+  .enum(["Cash", "Debit Card", "JazzCash", "Card", "JazzCash / EasyPaisa"])
+  .transform((val): PaymentMethod => {
+    if (val === "Card") return "Debit Card";
+    if (val === "JazzCash / EasyPaisa") return "JazzCash";
+    return val;
+  });
 
 export const BillLineInputSchema = z.object({
   medicineId: z.string().trim().min(1, "Medicine ID is required.").max(100),
@@ -36,7 +44,7 @@ export const BillCheckoutRequestSchema = z.object({
     .min(1, "Add at least one medicine before passing a bill.")
     .max(200, "Bill line limit exceeded."),
   presetDiscountRate: z.number().finite().min(0).max(100).default(0),
-  paymentMethod: z.enum(PAYMENT_METHOD_VALUES),
+  paymentMethod: PaymentMethodInputSchema,
   discountLabel: z.string().trim().min(1).max(80).default("Standard"),
 });
 
@@ -54,14 +62,14 @@ export const MedicineUpsertRequestSchema = z.object({
   category: z.enum(MEDICINE_CATEGORY_VALUES),
   unitsPerStrip: z
     .number()
-    .int("Units per Patta must be a whole number.")
-    .min(1, "Units per Patta must be at least 1.")
-    .max(1000, "Units per Patta cannot exceed 1,000."),
+    .int("Units per Tablet Pack must be a whole number.")
+    .min(1, "Units per Tablet Pack must be at least 1.")
+    .max(1000, "Units per Tablet Pack cannot exceed 1,000."),
   stripsPerBox: z
     .number()
-    .int("Pattas per Dabbi must be a whole number.")
-    .min(1, "Pattas per Dabbi must be at least 1.")
-    .max(1000, "Pattas per Dabbi cannot exceed 1,000."),
+    .int("Packs per Full Box must be a whole number.")
+    .min(1, "Packs per Full Box must be at least 1.")
+    .max(1000, "Packs per Full Box cannot exceed 1,000."),
   unitPrice: z
     .number()
     .finite("Base unit price must be valid.")

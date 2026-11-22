@@ -483,13 +483,13 @@ export function LiveStockWorkspace({
                     </span>
                     {hasStrip ? (
                       <span className="text-[var(--text-strong-muted)]">
-                        Patta ({stripUnits}u):{" "}
+                        Tablet Pack ({stripUnits}u):{" "}
                         {formatRs(med.unitPrice * stripUnits)}
                       </span>
                     ) : null}
                     {hasBox ? (
                       <span className="text-[var(--text-strong-muted)]">
-                        Dabbi ({boxUnits}u):{" "}
+                        Full Box ({boxUnits}u):{" "}
                         {formatRs(med.unitPrice * boxUnits)}
                       </span>
                     ) : null}
@@ -508,7 +508,7 @@ export function LiveStockWorkspace({
                         type="button"
                         disabled={isBusy}
                         onClick={() =>
-                          void handleQuickRestock(med, stripUnits, "1 Patta")
+                          void handleQuickRestock(med, stripUnits, "1 Tablet Pack")
                         }
                         className="tactile-press inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-slate-900/10 bg-white px-3 text-[13px] font-semibold tabular-nums text-[var(--accent-emerald-text)] shadow-[var(--shadow-beautiful-sm)] hover:bg-slate-50 disabled:opacity-55"
                       >
@@ -524,7 +524,7 @@ export function LiveStockWorkspace({
                             aria-hidden="true"
                           />
                         )}
-                        <span>1 Patta (+{stripUnits})</span>
+                        <span>1 Tablet Pack (+{stripUnits})</span>
                       </button>
                     ) : null}
 
@@ -533,7 +533,7 @@ export function LiveStockWorkspace({
                         type="button"
                         disabled={isBusy}
                         onClick={() =>
-                          void handleQuickRestock(med, boxUnits, "1 Dabbi")
+                          void handleQuickRestock(med, boxUnits, "1 Full Box")
                         }
                         className="tactile-press inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-slate-900/10 bg-white px-3 text-[13px] font-semibold tabular-nums text-[var(--accent-emerald-text)] shadow-[var(--shadow-beautiful-sm)] hover:bg-slate-50 disabled:opacity-55"
                       >
@@ -542,7 +542,7 @@ export function LiveStockWorkspace({
                           className="h-3.5 w-3.5"
                           aria-hidden="true"
                         />
-                        <span>1 Dabbi (+{boxUnits})</span>
+                        <span>1 Full Box (+{boxUnits})</span>
                       </button>
                     ) : null}
 

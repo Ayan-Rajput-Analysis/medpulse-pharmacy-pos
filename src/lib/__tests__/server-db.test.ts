@@ -158,7 +158,7 @@ test("Server DB seeds cleanly, enforces authoritative pricing/eligibility, and h
           },
         ],
         presetDiscountRate: 0,
-        paymentMethod: "Card",
+        paymentMethod: "Debit Card",
         discountLabel: "No Discount (0%)",
       }),
       executeServerPassBill({
@@ -172,7 +172,7 @@ test("Server DB seeds cleanly, enforces authoritative pricing/eligibility, and h
           },
         ],
         presetDiscountRate: 0,
-        paymentMethod: "Card",
+        paymentMethod: "JazzCash",
         discountLabel: "No Discount (0%)",
       }),
     ]);

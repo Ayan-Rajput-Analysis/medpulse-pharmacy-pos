@@ -212,7 +212,7 @@ function MedicineFormBody({
       unitsPerStrip > 1000
     ) {
       setFormError(
-        "Units per Patta / Strip must be a whole number between 1 and 1,000."
+        "Units per Tablet Pack must be a whole number between 1 and 1,000."
       );
       return;
     }
@@ -223,7 +223,7 @@ function MedicineFormBody({
       stripsPerBox > 1000
     ) {
       setFormError(
-        "Patta per Dabbi / Box must be a whole number between 1 and 1,000."
+        "Tablet Packs per Full Box must be a whole number between 1 and 1,000."
       );
       return;
     }
@@ -396,7 +396,7 @@ function MedicineFormBody({
               htmlFor="med-units-strip"
               className="text-[13px] font-semibold text-[var(--text-strong-muted)]"
             >
-              Units / Patta (Strip)
+              Units / Tablet Pack
             </label>
             <input
               id="med-units-strip"
@@ -415,7 +415,7 @@ function MedicineFormBody({
               htmlFor="med-strips-box"
               className="text-[13px] font-semibold text-[var(--text-strong-muted)]"
             >
-              Patta / Dabbi (Box)
+              Tablet Packs / Full Box
             </label>
             <input
               id="med-strips-box"
@@ -433,7 +433,7 @@ function MedicineFormBody({
           </div>
         </div>
 
-        {/* Base Unit Price + Optional Patta Price Converter */}
+        {/* Base Unit Price + Optional Tablet Pack Price Converter */}
         <div className="segmented-track rounded-[16px] p-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
@@ -462,7 +462,7 @@ function MedicineFormBody({
                   htmlFor="med-strip-price"
                   className="text-[13px] font-semibold text-[var(--accent-sky-text)]"
                 >
-                  Patta Price Helper ({parsedUnitsPerStrip}u, Rs.)
+                  Tablet Pack Price Helper ({parsedUnitsPerStrip}u, Rs.)
                 </label>
                 <input
                   id="med-strip-price"
@@ -471,7 +471,7 @@ function MedicineFormBody({
                   step="any"
                   value={stripPriceStr}
                   onChange={(e) => handleStripPriceChange(e.target.value)}
-                  placeholder="Enter strip price to auto-calc unit"
+                  placeholder="Enter pack price to auto-calc unit"
                   className="min-h-[44px] rounded-[12px] border border-[var(--accent-sky-border)] bg-white px-3.5 text-base font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent-sky)] focus:outline-none sm:text-[15px]"
                 />
               </div>
@@ -487,13 +487,13 @@ function MedicineFormBody({
               <span>1 Loose = {formatRs(parsedUnitPrice)}</span>
               {parsedUnitsPerStrip > 1 ? (
                 <span>
-                  1 Patta ({parsedUnitsPerStrip}u) ={" "}
+                  1 Tablet Pack ({parsedUnitsPerStrip}u) ={" "}
                   {formatRs(parsedUnitPrice * parsedUnitsPerStrip)}
                 </span>
               ) : null}
               {parsedStripsPerBox > 1 ? (
                 <span>
-                  1 Dabbi ({parsedUnitsPerStrip * parsedStripsPerBox}u) ={" "}
+                  1 Full Box ({parsedUnitsPerStrip * parsedStripsPerBox}u) ={" "}
                   {formatRs(
                     parsedUnitPrice * parsedUnitsPerStrip * parsedStripsPerBox
                   )}

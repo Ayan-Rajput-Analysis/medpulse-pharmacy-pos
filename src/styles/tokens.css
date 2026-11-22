@@ -1,89 +1,90 @@
 :root {
-  /* === AMBIENT CLINICAL CANVAS === */
-  --bg-canvas: #f2f8fa;
-  --bg-cyan: #eaf5fa;
-  --bg-mint: #edfdf7;
-  --bg-sky: #e4f2fe;
+  /* === IMAGE 1 SAGE-EUCALYPTUS OUTER FRAME & ALABASTER BOARD === */
+  --bg-canvas: #a4b6ab;
+  --bg-board: #fafafa;
+  --bg-card-alabaster: #f2f3f0;
   --bg-mesh:
-    radial-gradient(58% 54% at 8% 6%, rgba(186, 230, 253, 0.56) 0%, rgba(186, 230, 253, 0) 68%),
-    radial-gradient(52% 48% at 92% 10%, rgba(167, 243, 208, 0.52) 0%, rgba(167, 243, 208, 0) 66%),
-    radial-gradient(56% 52% at 74% 88%, rgba(224, 242, 254, 0.72) 0%, rgba(224, 242, 254, 0) 70%),
-    linear-gradient(160deg, #ecf7fb 0%, #f5fbfd 48%, #eefcf6 100%);
+    radial-gradient(60% 55% at 12% 10%, rgba(183, 199, 189, 0.9) 0%, rgba(183, 199, 189, 0) 70%),
+    radial-gradient(54% 50% at 88% 14%, rgba(154, 174, 162, 0.85) 0%, rgba(154, 174, 162, 0) 68%),
+    linear-gradient(155deg, #aabbb0 0%, #9cb0a4 52%, #93a79b 100%);
 
-  /* === ARCHITECTURAL GLASS & PORCELAIN SURFACES === */
-  --glass-bg-subtle: rgba(255, 255, 255, 0.72);
-  --glass-bg: rgba(255, 255, 255, 0.84);
-  --glass-bg-strong: rgba(255, 255, 255, 0.88);
-  --surface-porcelain: rgba(255, 255, 255, 0.94);
-  --surface-recessed: rgba(15, 23, 42, 0.042);
+  /* === OBSIDIAN & ELECTRIC LIME-CHARTREUSE PALETTE (IMAGE 1) === */
+  --obsidian: #141519;
+  --obsidian-hover: #23252d;
+  --obsidian-surface: #1d1f26;
+  --obsidian-pill: #2b2e37;
 
-  --glass-border-subtle: rgba(255, 255, 255, 0.82);
-  --glass-border: rgba(255, 255, 255, 0.9);
-  --glass-border-strong: rgba(255, 255, 255, 0.96);
-  --glass-border-hairline: rgba(15, 23, 42, 0.065);
+  --volt-lime: #e4f774;
+  --volt-lime-bright: #daf352;
+  --volt-lime-soft: rgba(228, 247, 116, 0.38);
+  --volt-lime-border: rgba(20, 21, 25, 0.14);
 
-  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.94);
-  --glass-specular-strong: inset 0 1px 0 rgba(255, 255, 255, 0.99);
+  /* === SURFACES & BORDERS === */
+  --glass-bg-subtle: rgba(242, 243, 240, 0.88);
+  --glass-bg: rgba(250, 250, 249, 0.94);
+  --glass-bg-strong: rgba(255, 255, 255, 0.97);
+  --surface-porcelain: #f4f5f2;
+  --surface-recessed: rgba(20, 21, 25, 0.05);
+
+  --glass-border-subtle: rgba(20, 21, 25, 0.07);
+  --glass-border: rgba(20, 21, 25, 0.08);
+  --glass-border-strong: rgba(255, 255, 255, 0.95);
+  --glass-border-hairline: rgba(20, 21, 25, 0.07);
+
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --glass-specular-strong: inset 0 1px 0 rgba(255, 255, 255, 1);
 
   /* Multi-layered neutral shadows (Beautiful Shadows scale) */
   --shadow-beautiful-sm:
-    0px 2px 3px -1px rgba(15, 23, 42, 0.08),
-    0px 1px 0px 0px rgba(25, 28, 33, 0.02),
-    0px 0px 0px 1px rgba(15, 23, 42, 0.065);
+    0px 2px 3px -1px rgba(20, 21, 25, 0.07),
+    0px 1px 0px 0px rgba(20, 21, 25, 0.02),
+    0px 0px 0px 1px rgba(20, 21, 25, 0.06);
   --shadow-beautiful-md:
-    0px 0px 0px 1px rgba(15, 23, 42, 0.06),
-    0px 1px 1px -0.5px rgba(15, 23, 42, 0.05),
-    0px 3px 3px -1.5px rgba(15, 23, 42, 0.05),
-    0px 6px 6px -3px rgba(15, 23, 42, 0.05),
-    0px 12px 12px -6px rgba(15, 23, 42, 0.055),
-    0px 20px 20px -10px rgba(15, 23, 42, 0.05);
+    0px 0px 0px 1px rgba(20, 21, 25, 0.065),
+    0px 2px 4px -1px rgba(20, 21, 25, 0.05),
+    0px 8px 16px -4px rgba(20, 21, 25, 0.06),
+    0px 18px 28px -10px rgba(20, 21, 25, 0.06);
   --shadow-beautiful-lg:
-    0px 0px 0px 1px rgba(15, 23, 42, 0.06),
-    0px 2.8px 2.2px rgba(15, 23, 42, 0.025),
-    0px 6.7px 5.3px rgba(15, 23, 42, 0.036),
-    0px 12.5px 10px rgba(15, 23, 42, 0.045),
-    0px 22.3px 17.9px rgba(15, 23, 42, 0.052),
-    0px 36px 30px rgba(15, 23, 42, 0.065);
+    0px 0px 0px 1px rgba(20, 21, 25, 0.07),
+    0px 4px 8px rgba(20, 21, 25, 0.04),
+    0px 14px 24px rgba(20, 21, 25, 0.065),
+    0px 28px 48px rgba(20, 21, 25, 0.09);
 
-  --glass-shadow-sm: var(--shadow-beautiful-sm);
-  --glass-shadow: var(--shadow-beautiful-md);
-  --glass-shadow-lg: var(--shadow-beautiful-lg);
+  /* === TEXT & HIGH-CONTRAST TOKENS (WCAG AA/AAA) === */
+  --text-primary: #141519;
+  --text-strong-muted: #272932;
+  --text-secondary: #4a4e5a;
+  --text-muted: #5c606e;
 
-  /* === TEXT & CLINICAL CONTRAST (WCAG AA/AAA) === */
-  --text-primary: #0b1424;
-  --text-strong-muted: #2d3b4f;
-  --text-secondary: #475569;
-  --text-muted: #526277;
+  /* === BRAND & SEMANTIC ACCENTS (Mapped to Obsidian + Volt-Lime System) === */
+  --accent-emerald: #141519;
+  --accent-emerald-hover: #252730;
+  --accent-emerald-bright: #16a34a;
+  --accent-emerald-soft: #e4f774;
+  --accent-emerald-border: rgba(20, 21, 25, 0.16);
+  --accent-emerald-text: #141519;
 
-  /* === BRAND & SEMANTIC ACCENTS === */
-  --accent-emerald: #0f766e;
-  --accent-emerald-hover: #0d645d;
-  --accent-emerald-bright: #059669;
-  --accent-emerald-soft: rgba(16, 185, 129, 0.13);
-  --accent-emerald-border: rgba(5, 150, 105, 0.25);
-  --accent-emerald-text: #065f46;
+  --accent-sky: #141519;
+  --accent-sky-text: #141519;
+  --accent-sky-soft: rgba(228, 247, 116, 0.52);
+  --accent-sky-border: rgba(20, 21, 25, 0.22);
 
-  --accent-sky: #0284c7;
-  --accent-sky-text: #0369a1;
-  --accent-sky-soft: rgba(2, 132, 199, 0.1);
-  --accent-sky-border: rgba(2, 132, 199, 0.24);
-
-  /* === STOCK & ALERT SEMANTICS ONLY === */
+  /* === STOCK & ALERT SEMANTICS === */
   --status-amber: #d97706;
-  --status-amber-bg: rgba(254, 243, 199, 0.9);
-  --status-amber-border: rgba(217, 119, 6, 0.28);
-  --status-amber-text: #92400e;
+  --status-amber-bg: #fef3c7;
+  --status-amber-border: rgba(217, 119, 6, 0.32);
+  --status-amber-text: #78350f;
 
   --status-rose: #dc2626;
-  --status-rose-bg: rgba(254, 226, 226, 0.92);
-  --status-rose-border: rgba(220, 38, 38, 0.28);
+  --status-rose-bg: #fee2e2;
+  --status-rose-border: rgba(220, 38, 38, 0.3);
   --status-rose-text: #991b1b;
 
   /* === CONCENTRIC RADIUS & MOTION === */
-  --radius-sm: 0.625rem;   /* 10px inner control */
-  --radius-md: 0.875rem;   /* 14px control track (10 + 4px pad) */
-  --radius-lg: 1.125rem;   /* 18px porcelain card / dock */
-  --radius-xl: 1.5rem;     /* 24px glass architectural shell */
+  --radius-sm: 0.625rem;
+  --radius-md: 0.875rem;
+  --radius-lg: 1.25rem;
+  --radius-xl: 1.625rem;
   --radius-pill: 9999px;
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);

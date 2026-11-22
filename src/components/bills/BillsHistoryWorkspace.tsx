@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { GlassSurface } from "@/components/layout/GlassSurface";
+import { PaymentMethodBadgeIcon } from "@/components/pos/MedicineAndPaymentVisuals";
 import { formatRs, isSameLocalDay, roundCurrency } from "@/lib/pos-engine";
 import type { SaleRecord, SoldUnitType } from "@/types/pos";
 
@@ -24,8 +25,8 @@ function formatSoldUnit(
   packQty: number,
   baseUnits: number
 ): string {
-  if (unitType === "STRIP") return `${packQty} Patta (${baseUnits}u)`;
-  if (unitType === "BOX") return `${packQty} Dabbi (${baseUnits}u)`;
+  if (unitType === "STRIP") return `${packQty} Tablet Pack (${baseUnits}u)`;
+  if (unitType === "BOX") return `${packQty} Full Box (${baseUnits}u)`;
   return `${packQty} Loose`;
 }
 
@@ -265,8 +266,12 @@ export function BillsHistoryWorkspace({
                   <span className="tabular-nums text-[13px] font-medium text-[var(--text-secondary)]">
                     {formatBillDateTime(sale.createdAt)}
                   </span>
-                  <span className="rounded-full border border-[var(--accent-sky-border)] bg-[var(--accent-sky-soft)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--accent-sky-text)]">
-                    {sale.paymentMethod}
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-sky-border)] bg-[var(--accent-sky-soft)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--accent-sky-text)]">
+                    <PaymentMethodBadgeIcon
+                      method={sale.paymentMethod}
+                      className="h-3.5 w-3.5 shrink-0"
+                    />
+                    <span>{sale.paymentMethod}</span>
                   </span>
                   <span className="rounded-full border border-slate-900/10 bg-slate-100/80 px-2.5 py-0.5 text-[12px] font-semibold text-[var(--text-strong-muted)]">
                     {sale.discountLabel}

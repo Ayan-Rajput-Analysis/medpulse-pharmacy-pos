@@ -4,23 +4,30 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowDown,
-  Banknote,
+  ArrowUpRight,
   Check,
-  CreditCard,
   Loader2,
   Minus,
   Pencil,
+  Play,
   Plus,
   ReceiptText,
   RotateCcw,
   Search,
   ShoppingBag,
-  Smartphone,
+  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { GlassSurface } from "@/components/layout/GlassSurface";
+import {
+  CapsuleStockMeter,
+  CashPaymentIcon,
+  DebitCardPaymentIcon,
+  JazzCashPaymentIcon,
+  MedicineStudioVisual,
+} from "@/components/pos/MedicineAndPaymentVisuals";
 import {
   addMedicineToCart,
   applyDiscountPresetToCart,
@@ -55,13 +62,29 @@ import type {
 export interface PosTerminalProps {
   isActive?: boolean;
   medicines: Medicine[];
+  todaySalesRs?: number;
+  lowStockCount?: number;
   nextInvoiceNumber: string;
+  onLowStockClick?: () => void;
   onPassBill: (payload: {
     cart: CartItem[];
     presetDiscountRate: number;
     paymentMethod: PaymentMethod;
     discountLabel: string;
   }) => Promise<PassBillResult> | PassBillResult;
+}
+
+interface FlyingCartToken {
+  id: string;
+  medicineName: string;
+  category: MedicineCategory;
+  unitLabel: string;
+  priceText: string;
+  startX: number;
+  startY: number;
+  startWidth: number;
+  endX: number;
+  endY: number;
 }
 
 const CATEGORIES: Array<"All" | MedicineCategory> = [
@@ -84,14 +107,22 @@ const DISCOUNT_PRESETS: Array<{ id: DiscountPreset; label: string }> = [
 const PAYMENT_METHODS: Array<{
   id: PaymentMethod;
   label: string;
-  icon: typeof Banknote;
+  renderIcon: (className?: string) => React.ReactNode;
 }> = [
-  { id: "Cash", label: "Cash", icon: Banknote },
-  { id: "Card", label: "Card", icon: CreditCard },
   {
-    id: "JazzCash / EasyPaisa",
-    label: "JazzCash / EasyPaisa",
-    icon: Smartphone,
+    id: "Cash",
+    label: "Cash",
+    renderIcon: (cls) => <CashPaymentIcon className={cls} />,
+  },
+  {
+    id: "Debit Card",
+    label: "Debit Card",
+    renderIcon: (cls) => <DebitCardPaymentIcon className={cls} />,
+  },
+  {
+    id: "JazzCash",
+    label: "JazzCash",
+    renderIcon: (cls) => <JazzCashPaymentIcon className={cls} />,
   },
 ];
 
@@ -132,7 +163,10 @@ function buildDiscountLabel(
 export function PosTerminal({
   isActive = true,
   medicines,
+  todaySalesRs = 0,
+  lowStockCount = 0,
   nextInvoiceNumber,
+  onLowStockClick,
   onPassBill,
 }: PosTerminalProps) {
   const [searchQuery, setSearchQuery] = useState("");
@@ -163,8 +197,15 @@ export function PosTerminal({
   );
   const [isPassingBill, setIsPassingBill] = useState(false);
 
+  // Add-to-Shopping-Cart Flight Animation State (Image 2 / animmasterlib.dev/grids)
+  const [flyingTokens, setFlyingTokens] = useState<FlyingCartToken[]>([]);
+  const [cartBadgePulse, setCartBadgePulse] = useState(false);
+  const [lastAddedLineId, setLastAddedLineId] = useState<string | null>(null);
+
   const searchInputRef = useRef<HTMLInputElement>(null);
   const cardElementRefs = useRef<Map<string, HTMLElement>>(new Map());
+  const visualStageRefs = useRef<Map<string, HTMLElement>>(new Map());
+  const cartTargetBadgeRef = useRef<HTMLDivElement>(null);
   const isSubmittingBillRef = useRef(false);
 
   const activeDiscountRate = useMemo(
@@ -217,6 +258,24 @@ export function PosTerminal({
     }
     return map;
   }, [syncedCart]);
+
+  const storeStats = useMemo(() => {
+    const active = medicines.filter((m) => m.isActive);
+    let inStockCount = 0;
+    let totalUnits = 0;
+    for (const med of active) {
+      if (med.stockQuantity > 0) inStockCount += 1;
+      totalUnits += med.stockQuantity;
+    }
+    const readyPct =
+      active.length > 0 ? Math.round((inStockCount / active.length) * 100) : 100;
+    return {
+      activeCount: active.length,
+      inStockCount,
+      totalUnits,
+      readyPct,
+    };
+  }, [medicines]);
 
   const filteredMedicines = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -291,6 +350,44 @@ export function PosTerminal({
     return getDefaultSelectedUnit(medicine, remainingAvailable);
   };
 
+  const launchAddToCartFlight = (
+    medicine: Medicine,
+    chosenUnit: SoldUnitType
+  ) => {
+    if (typeof window === "undefined") return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const sourceEl =
+      visualStageRefs.current.get(medicine.id) ??
+      cardElementRefs.current.get(medicine.id);
+    const targetEl = cartTargetBadgeRef.current;
+    if (!sourceEl || !targetEl) return;
+
+    const sRect = sourceEl.getBoundingClientRect();
+    const tRect = targetEl.getBoundingClientRect();
+    if (sRect.width === 0 || tRect.width === 0) return;
+
+    const mult = getUnitMultiplier(medicine, chosenUnit);
+    const token: FlyingCartToken = {
+      id: `fly-${medicine.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      medicineName: medicine.name,
+      category: medicine.category,
+      unitLabel: `+1 ${getUnitLabel(medicine, chosenUnit)}`,
+      priceText: formatRs(medicine.unitPrice * mult),
+      startX: sRect.left + sRect.width / 2 - 84,
+      startY: sRect.top + sRect.height / 2 - 28,
+      startWidth: 168,
+      endX: tRect.left + tRect.width / 2 - 60,
+      endY: tRect.top + tRect.height / 2 - 18,
+    };
+
+    setFlyingTokens((prev) => [...prev.slice(-4), token]);
+    window.setTimeout(() => {
+      setCartBadgePulse(true);
+      window.setTimeout(() => setCartBadgePulse(false), 360);
+    }, 340);
+  };
+
   const handleAddToCart = (medicine: Medicine) => {
     const reserved = reservedByMedicineId.get(medicine.id) ?? 0;
     const remainingAvailable = Math.max(0, medicine.stockQuantity - reserved);
@@ -308,6 +405,13 @@ export function PosTerminal({
       setBillError(null);
       return;
     }
+
+    const targetLineId = `line-${medicine.id}-${chosenUnit.toLowerCase()}`;
+    launchAddToCartFlight(medicine, chosenUnit);
+    setLastAddedLineId(targetLineId);
+    window.setTimeout(() => {
+      setLastAddedLineId((curr) => (curr === targetLineId ? null : curr));
+    }, 650);
 
     setCart(result.cart);
     setStockNotice(null);
@@ -608,35 +712,166 @@ export function PosTerminal({
     <MotionConfig reducedMotion="user">
       <section
         aria-label="Counter billing workspace"
-        className={`mx-auto w-full max-w-[1440px] px-4 pt-5 sm:px-6 ${
-          syncedCart.length > 0 ? "pb-24 lg:pb-10" : "pb-10"
-        }`}
+        className={`w-full ${syncedCart.length > 0 ? "pb-24 lg:pb-4" : "pb-4"}`}
       >
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(360px,2fr)]">
-          {/* LEFT COLUMN (~60%): Search + Quick Category Chips + Porcelain Medicine Grid */}
-          <div className="flex min-w-0 flex-col gap-5">
-            {/* Search & Category Filter Architectural Glass Panel */}
-            <GlassSurface
-              variant="panel"
-              padding="md"
-              className="flex flex-col gap-4"
-            >
+        {/* Flying Add-to-Shopping-Cart Layer (Image 2 / animmasterlib.dev/grids) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-50 overflow-hidden"
+        >
+          <AnimatePresence>
+            {flyingTokens.map((token) => (
+              <motion.div
+                key={token.id}
+                initial={{
+                  opacity: 0.98,
+                  x: token.startX,
+                  y: token.startY,
+                  scale: 1,
+                }}
+                animate={{
+                  opacity: [1, 1, 0.25],
+                  x: [
+                    token.startX,
+                    token.startX + (token.endX - token.startX) * 0.45,
+                    token.endX,
+                  ],
+                  y: [
+                    token.startY,
+                    Math.min(token.startY, token.endY) - 48,
+                    token.endY,
+                  ],
+                  scale: [1, 0.9, 0.45],
+                }}
+                exit={{ opacity: 0 }}
+                transition={{
+                  duration: 0.48,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                onAnimationComplete={() => {
+                  setFlyingTokens((prev) =>
+                    prev.filter((item) => item.id !== token.id)
+                  );
+                }}
+                style={{ width: token.startWidth }}
+                className="fixed left-0 top-0 flex items-center justify-between gap-2 rounded-[16px] border-2 border-[#141519] bg-[#E4F774] px-3 py-2 text-[#141519] shadow-2xl"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-[12px] font-bold leading-tight">
+                    {token.medicineName}
+                  </div>
+                  <div className="text-[10px] font-semibold opacity-80">
+                    {token.unitLabel}
+                  </div>
+                </div>
+                <span className="shrink-0 rounded-full bg-[#141519] px-2 py-0.5 tabular-nums text-[10px] font-bold text-[#E4F774]">
+                  {token.priceText}
+                </span>
+              </motion.div>
+            ))}
+          </AnimatePresence>
+        </div>
+
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(360px,2fr)]">
+          {/* LEFT COLUMN (~60%): Bento Summary Row + Search & Category Pills + Animmasterlib Medicine Grid */}
+          <div className="flex min-w-0 flex-col gap-4">
+            {/* IMAGE 1 SIGNATURE 3-CARD BENTO METRICS ROW */}
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+              {/* Bento Card 1: Warm Alabaster Operations Card */}
+              <div className="porcelain-card flex flex-col justify-between gap-3 rounded-[22px] p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-bold text-[#141519]">
+                    Catalog Stock
+                  </span>
+                  <span className="rounded-full bg-[#E4F774] px-2 py-0.5 tabular-nums text-[11px] font-bold text-[#141519]">
+                    {storeStats.readyPct}% Ready
+                  </span>
+                </div>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="tabular-nums text-[30px] font-bold leading-none tracking-[-0.03em] text-[#141519]">
+                    {storeStats.inStockCount}
+                  </span>
+                  <span className="tabular-nums text-[13px] font-semibold text-[var(--text-secondary)]">
+                    / {storeStats.activeCount} items
+                  </span>
+                </div>
+                <CapsuleStockMeter
+                  current={storeStats.inStockCount}
+                  max={storeStats.activeCount}
+                  segments={8}
+                  size="lg"
+                />
+              </div>
+
+              {/* Bento Card 2: Signature Electric Lime-Chartreuse Card (#E4F774) */}
+              <div className="volt-bento-card flex flex-col justify-between gap-3 rounded-[22px] p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-bold text-[#141519]">
+                    Today&apos;s Revenue
+                  </span>
+                  <span className="rounded-full bg-white/90 px-2 py-0.5 tabular-nums text-[11px] font-bold text-[#141519]">
+                    {activeDiscountRate}% Preset
+                  </span>
+                </div>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="tabular-nums text-[26px] font-bold leading-none tracking-[-0.03em] text-[#141519]">
+                    {formatRs(todaySalesRs)}
+                  </span>
+                </div>
+                <CapsuleStockMeter
+                  current={Math.min(8, Math.max(2, Math.round(todaySalesRs / 400)))}
+                  max={8}
+                  segments={8}
+                  size="lg"
+                />
+              </div>
+
+              {/* Bento Card 3: Deep Obsidian Feature Action Card (#141519) */}
+              <div className="obsidian-bento-card flex flex-col justify-between gap-3 rounded-[22px] p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="text-[14px] font-semibold leading-snug text-white">
+                    Take Stock Control to the Next Level
+                  </div>
+                  <Sparkles
+                    className="h-4 w-4 shrink-0 text-[#E4F774]"
+                    aria-hidden="true"
+                  />
+                </div>
+                <div className="text-[12px] font-medium text-white/70">
+                  {lowStockCount} medicines need restock attention.
+                </div>
+                <button
+                  type="button"
+                  onClick={onLowStockClick}
+                  className="tactile-press inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-full bg-white px-3.5 text-[12px] font-bold text-[#141519] shadow-sm hover:bg-[#E4F774]"
+                >
+                  <span>Inspect Low Stock</span>
+                  <Play
+                    className="h-3 w-3 fill-current"
+                    aria-hidden="true"
+                  />
+                </button>
+              </div>
+            </div>
+
+            {/* Search & Category Pill Bar (Image 1 Pill Row Reference) */}
+            <div className="porcelain-card flex flex-col gap-3.5 rounded-[22px] p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h1 className="text-[20px] font-bold tracking-[-0.02em] text-[var(--text-primary)]">
+                <h1 className="text-[18px] font-bold tracking-[-0.02em] text-[#141519]">
                   Counter Billing
                 </h1>
-                <div className="flex flex-wrap items-center gap-3 text-[13px] font-medium text-[var(--text-secondary)]">
+                <div className="flex flex-wrap items-center gap-3 text-[12px] font-medium text-[var(--text-secondary)]">
                   <span className="hidden items-center gap-1.5 sm:inline-flex">
-                    <kbd className="rounded-[6px] border border-slate-900/12 bg-white px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--text-strong-muted)] shadow-[0_1px_0_rgba(15,23,42,0.06)]">
+                    <kbd className="rounded-[6px] border border-slate-900/12 bg-white px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#141519]">
                       ↑↓
                     </kbd>
                     <span>select</span>
-                    <kbd className="rounded-[6px] border border-slate-900/12 bg-white px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--text-strong-muted)] shadow-[0_1px_0_rgba(15,23,42,0.06)]">
+                    <kbd className="rounded-[6px] border border-slate-900/12 bg-white px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#141519]">
                       Enter
                     </kbd>
                     <span>add</span>
                   </span>
-                  <span className="tabular-nums font-semibold text-[var(--text-strong-muted)]">
+                  <span className="rounded-full bg-white px-2.5 py-0.5 tabular-nums font-bold text-[#141519] shadow-2xs">
                     {filteredMedicines.length}{" "}
                     {filteredMedicines.length === 1 ? "item" : "items"} ready
                   </span>
@@ -647,7 +882,7 @@ export function PosTerminal({
               <search className="relative flex items-center">
                 <Search
                   aria-hidden="true"
-                  strokeWidth={1.85}
+                  strokeWidth={1.9}
                   className="pointer-events-none absolute left-4 h-5 w-5 text-[var(--text-secondary)]"
                 />
                 <input
@@ -670,7 +905,7 @@ export function PosTerminal({
                       : undefined
                   }
                   placeholder="Search medicine or generic…"
-                  className={`min-h-[48px] w-full rounded-[12px] border border-slate-900/12 bg-white/95 pl-12 text-base font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] shadow-[var(--shadow-beautiful-sm)] transition-colors focus:border-[var(--accent-sky)] focus:bg-white focus:outline-none sm:text-[15px] ${
+                  className={`min-h-[48px] w-full rounded-full border border-slate-900/12 bg-white pl-12 text-base font-medium text-[#141519] placeholder:text-[var(--text-muted)] shadow-2xs transition-colors focus:border-[#141519] focus:outline-none sm:text-[15px] ${
                     searchQuery ? "pr-12" : "pr-4 sm:pr-24"
                   }`}
                 />
@@ -683,23 +918,23 @@ export function PosTerminal({
                       searchInputRef.current?.focus();
                     }}
                     aria-label="Clear search"
-                    className="tactile-press absolute right-1.5 flex h-11 w-11 items-center justify-center rounded-[10px] text-[var(--text-secondary)] hover:bg-slate-900/5 hover:text-[var(--text-primary)]"
+                    className="tactile-press absolute right-1.5 flex h-11 w-11 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-slate-900/5 hover:text-[#141519]"
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
                   </button>
                 ) : (
-                  <div className="pointer-events-none absolute right-3 hidden items-center gap-1 sm:flex">
-                    <kbd className="rounded-[6px] border border-slate-900/10 bg-slate-100/90 px-2 py-0.5 font-mono text-[12px] font-medium text-[var(--text-secondary)]">
+                  <div className="pointer-events-none absolute right-3.5 hidden items-center gap-1 sm:flex">
+                    <kbd className="rounded-md border border-slate-900/10 bg-[#F2F3F0] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--text-secondary)]">
                       /
                     </kbd>
-                    <kbd className="rounded-[6px] border border-slate-900/10 bg-slate-100/90 px-2 py-0.5 font-mono text-[12px] font-medium text-[var(--text-secondary)]">
+                    <kbd className="rounded-md border border-slate-900/10 bg-[#F2F3F0] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--text-secondary)]">
                       F2
                     </kbd>
                   </div>
                 )}
               </search>
 
-              {/* Quick Category Chips */}
+              {/* Image 1 Pill Tabs: Active Obsidian (#141519), Inactive Crisp White */}
               <div
                 role="group"
                 aria-label="Filter by medicine category"
@@ -716,10 +951,10 @@ export function PosTerminal({
                         setHighlightedIndex(0);
                       }}
                       aria-pressed={isSelected}
-                      className={`tactile-press min-h-[44px] rounded-[12px] px-4 text-[14px] font-semibold ${
+                      className={`tactile-press min-h-[42px] rounded-full px-4 text-[13px] font-semibold ${
                         isSelected
-                          ? "bg-[var(--accent-emerald)] text-white shadow-[var(--shadow-beautiful-sm)]"
-                          : "glass-pill text-[var(--text-strong-muted)] hover:bg-white hover:text-[var(--text-primary)]"
+                          ? "bg-[#141519] text-white shadow-xs"
+                          : "border border-slate-900/8 bg-white text-[#272932] hover:bg-[#E4F774]/40 hover:text-[#141519]"
                       }`}
                     >
                       {category}
@@ -727,14 +962,14 @@ export function PosTerminal({
                   );
                 })}
               </div>
-            </GlassSurface>
+            </div>
 
             {/* Inline Stock Limit Notice */}
             {stockNotice ? (
               <div
                 role="status"
                 aria-live="polite"
-                className="flex items-center justify-between gap-3 rounded-[18px] border border-[var(--status-amber-border)] bg-[var(--status-amber-bg)] px-4 py-3 text-[14px] font-semibold text-[var(--status-amber-text)] shadow-[var(--shadow-beautiful-sm)]"
+                className="flex items-center justify-between gap-3 rounded-[18px] border border-[var(--status-amber-border)] bg-[var(--status-amber-bg)] px-4 py-3 text-[14px] font-semibold text-[var(--status-amber-text)] shadow-2xs"
               >
                 <div className="flex items-center gap-2.5">
                   <AlertTriangle
@@ -748,14 +983,14 @@ export function PosTerminal({
                   type="button"
                   onClick={() => setStockNotice(null)}
                   aria-label="Dismiss stock notice"
-                  className="tactile-press flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] hover:bg-black/5"
+                  className="tactile-press flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-black/5"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
             ) : null}
 
-            {/* Medicine Cards Grid (Crisp Porcelain Elevation) */}
+            {/* IMAGE 2 (ANIMMASTERLIB.DEV/GRIDS) INTERACTIVE MEDICINE GRID */}
             {filteredMedicines.length === 0 ? (
               <GlassSurface
                 variant="porcelain"
@@ -767,7 +1002,7 @@ export function PosTerminal({
                   className="h-8 w-8 text-[var(--text-muted)]"
                   aria-hidden="true"
                 />
-                <p className="text-[16px] font-semibold text-[var(--text-primary)]">
+                <p className="text-[16px] font-semibold text-[#141519]">
                   No medicines match &ldquo;{searchQuery || selectedCategory}
                   &rdquo;
                 </p>
@@ -778,13 +1013,13 @@ export function PosTerminal({
                     setSelectedCategory("All");
                     setHighlightedIndex(0);
                   }}
-                  className="glass-pill tactile-press min-h-[44px] rounded-[12px] px-4 text-[14px] font-semibold text-[var(--accent-sky-text)] hover:bg-white"
+                  className="tactile-press min-h-[44px] rounded-full bg-[#141519] px-5 text-[13px] font-semibold text-white"
                 >
                   Show all medicines
                 </button>
               </GlassSurface>
             ) : (
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="med-grid-stage grid grid-cols-1 gap-4 md:grid-cols-2">
                 {filteredMedicines.map((medicine, index) => {
                   const reserved = reservedByMedicineId.get(medicine.id) ?? 0;
                   const remainingAvailable = Math.max(
@@ -806,6 +1041,10 @@ export function PosTerminal({
                   const isHighlighted = index === safeHighlightedIndex;
                   const isInCart = reserved > 0;
                   const unitRateNoun = getBaseUnitRateNoun(medicine.category);
+                  const fullBoxCap = Math.max(
+                    medicine.minStockThreshold * 3,
+                    medicine.unitsPerStrip * medicine.stripsPerBox
+                  );
 
                   return (
                     <div
@@ -819,7 +1058,7 @@ export function PosTerminal({
                         }
                       }}
                       onFocusCapture={() => setHighlightedIndex(index)}
-                      className="flex"
+                      className="med-grid-item flex"
                     >
                       <GlassSurface
                         variant="porcelain"
@@ -827,26 +1066,86 @@ export function PosTerminal({
                         interactive={!isOutOfStock}
                         as="article"
                         onClick={() => setHighlightedIndex(index)}
-                        className={`flex w-full flex-col justify-between gap-4 ${
+                        className={`flex w-full flex-col justify-between gap-3.5 rounded-[22px] ${
                           isOutOfStock ? "opacity-75" : ""
                         } ${
                           isInCart
-                            ? "ring-2 ring-[var(--accent-emerald)]/45"
+                            ? "ring-2 ring-[#141519]"
                             : isHighlighted
-                              ? "ring-2 ring-[var(--accent-sky)]/55"
+                              ? "ring-2 ring-[#141519]/45"
                               : ""
                         }`}
                       >
-                        {/* Title + Stock Status Row */}
+                        {/* Image 2 Animmasterlib Studio Product Visual Stage */}
+                        <div
+                          ref={(el: HTMLDivElement | null) => {
+                            if (el) {
+                              visualStageRefs.current.set(medicine.id, el);
+                            } else {
+                              visualStageRefs.current.delete(medicine.id);
+                            }
+                          }}
+                          className="relative"
+                        >
+                          <MedicineStudioVisual
+                            category={medicine.category}
+                            isHighlighted={isHighlighted}
+                            isInCart={isInCart}
+                          />
+
+                          {/* Floating Category Pill Top-Left */}
+                          <span className="absolute left-2.5 top-2.5 rounded-full bg-white/92 px-2.5 py-0.5 text-[11px] font-bold text-[#141519] shadow-2xs">
+                            {medicine.category}
+                          </span>
+
+                          {/* Floating Stock Status Pill Top-Right */}
+                          <div className="absolute right-2.5 top-2.5 flex items-center gap-1.5">
+                            {isOutOfStock ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--status-rose-border)] bg-[var(--status-rose-bg)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--status-rose-text)]">
+                                <AlertTriangle
+                                  strokeWidth={2}
+                                  className="h-3 w-3 text-[var(--status-rose)]"
+                                  aria-hidden="true"
+                                />
+                                Out of stock
+                              </span>
+                            ) : isLowStock ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[#141519]/20 bg-[#E4F774] px-2.5 py-0.5 tabular-nums text-[11px] font-bold text-[#141519] shadow-2xs">
+                                <AlertTriangle
+                                  strokeWidth={2}
+                                  className="h-3 w-3 text-[#141519]"
+                                  aria-hidden="true"
+                                />
+                                {medicine.stockQuantity} left
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-0.5 tabular-nums text-[11px] font-bold text-[#141519] shadow-2xs">
+                                <span
+                                  aria-hidden="true"
+                                  className="h-1.5 w-1.5 rounded-full bg-[#16A34A]"
+                                />
+                                {medicine.stockQuantity} in stock
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Title + Generic + Capsule Stock Meter Row */}
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
-                            <h2 className="text-[17px] font-semibold leading-snug text-[var(--text-primary)]">
-                              {medicine.name}
-                            </h2>
-                            <p className="mt-0.5 truncate text-[14px] font-medium text-[var(--text-secondary)]">
+                            <div className="flex items-center gap-1.5">
+                              <h2 className="truncate text-[17px] font-bold leading-snug text-[#141519]">
+                                {medicine.name}
+                              </h2>
+                              <ArrowUpRight
+                                className="h-4 w-4 shrink-0 text-[var(--text-secondary)] opacity-60"
+                                aria-hidden="true"
+                              />
+                            </div>
+                            <p className="mt-0.5 truncate text-[13px] font-medium text-[var(--text-secondary)]">
                               {medicine.genericName}
                             </p>
-                            <p className="mt-1 tabular-nums text-[12px] font-medium text-[var(--text-muted)]">
+                            <p className="mt-1 tabular-nums text-[12px] font-semibold text-[var(--text-muted)]">
                               {formatPackBreakdown(
                                 medicine.stockQuantity,
                                 medicine
@@ -855,49 +1154,29 @@ export function PosTerminal({
                           </div>
 
                           <div className="flex shrink-0 flex-col items-end gap-1.5">
-                            {isOutOfStock ? (
-                              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--status-rose-border)] bg-[var(--status-rose-bg)] px-2.5 py-1 text-[12px] font-semibold text-[var(--status-rose-text)]">
-                                <AlertTriangle
-                                  strokeWidth={1.9}
-                                  className="h-3.5 w-3.5 text-[var(--status-rose)]"
-                                  aria-hidden="true"
-                                />
-                                Out of stock
-                              </span>
-                            ) : isLowStock ? (
-                              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--status-amber-border)] bg-[var(--status-amber-bg)] px-2.5 py-1 tabular-nums text-[12px] font-semibold text-[var(--status-amber-text)]">
-                                <AlertTriangle
-                                  strokeWidth={1.9}
-                                  className="h-3.5 w-3.5 text-[var(--status-amber)]"
-                                  aria-hidden="true"
-                                />
-                                {medicine.stockQuantity} left
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-emerald-border)] bg-[var(--accent-emerald-soft)] px-2.5 py-1 tabular-nums text-[12px] font-semibold text-[var(--accent-emerald-text)]">
-                                <span
-                                  aria-hidden="true"
-                                  className="h-1.5 w-1.5 rounded-full bg-[var(--accent-emerald-bright)]"
-                                />
-                                {medicine.stockQuantity} in stock
-                              </span>
-                            )}
+                            <CapsuleStockMeter
+                              current={medicine.stockQuantity}
+                              max={fullBoxCap}
+                              segments={6}
+                              status={stockStatus}
+                              size="sm"
+                            />
 
                             {reserved > 0 ? (
-                              <span className="rounded-full border border-[var(--accent-sky-border)] bg-[var(--accent-sky-soft)] px-2.5 py-0.5 tabular-nums text-[11px] font-semibold text-[var(--accent-sky-text)]">
+                              <span className="rounded-full bg-[#141519] px-2.5 py-0.5 tabular-nums text-[11px] font-bold text-[#E4F774]">
                                 {reserved} in bill · {remainingAvailable} avail
                               </span>
                             ) : null}
 
                             {!medicine.isDiscountEligible ? (
-                              <span className="rounded-full border border-slate-900/10 bg-slate-100/80 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-strong-muted)]">
+                              <span className="rounded-full border border-slate-900/10 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#272932]">
                                 Net Rate
                               </span>
                             ) : null}
                           </div>
                         </div>
 
-                        {/* Concentric 1-Click Segmented Unit Track (10px inner + 4px pad = 14px outer) */}
+                        {/* English Unit Switcher (Loose / Tablet Pack / Full Box) */}
                         <div
                           role="group"
                           aria-label={`Select pack unit for ${medicine.name}`}
@@ -935,16 +1214,22 @@ export function PosTerminal({
                                     ? `Needs ${unitMult} units (${remainingAvailable} remaining)`
                                     : undefined
                                 }
-                                className={`tactile-press flex min-h-[44px] flex-col items-center justify-center rounded-[10px] border px-2 py-1 text-center disabled:cursor-not-allowed disabled:opacity-45 ${
+                                className={`tactile-press flex min-h-[44px] flex-col items-center justify-center rounded-[10px] border px-2 py-1 text-center disabled:cursor-not-allowed disabled:opacity-40 ${
                                   isUnitSelected && !unitDisabled
-                                    ? "border-slate-900/6 bg-white text-[var(--accent-sky-text)] shadow-[var(--shadow-beautiful-sm)]"
-                                    : "border-transparent bg-transparent text-[var(--text-strong-muted)] hover:bg-white/60 hover:text-[var(--text-primary)]"
+                                    ? "border-[#141519] bg-[#141519] text-white shadow-xs"
+                                    : "border-transparent bg-transparent text-[#272932] hover:bg-white/80 hover:text-[#141519]"
                                 }`}
                               >
-                                <span className="text-[13px] font-semibold leading-tight">
+                                <span className="text-[12px] font-bold leading-tight">
                                   {getUnitLabel(medicine, unitType)}
                                 </span>
-                                <span className="tabular-nums text-[11px] font-medium text-[var(--text-secondary)]">
+                                <span
+                                  className={`tabular-nums text-[10px] font-medium ${
+                                    isUnitSelected && !unitDisabled
+                                      ? "text-[#E4F774]"
+                                      : "text-[var(--text-secondary)]"
+                                  }`}
+                                >
                                   {getUnitShortSubtitle(medicine, unitType)}
                                 </span>
                               </button>
@@ -952,10 +1237,10 @@ export function PosTerminal({
                           })}
                         </div>
 
-                        {/* Price + Tactile Add CTA */}
-                        <div className="flex items-center justify-between gap-3 border-t border-slate-900/6 pt-3">
+                        {/* Price + Animmasterlib Add to Cart CTA */}
+                        <div className="flex items-center justify-between gap-3 border-t border-slate-900/7 pt-3">
                           <div>
-                            <div className="tabular-nums text-[19px] font-bold tracking-[-0.015em] text-[var(--text-primary)]">
+                            <div className="tabular-nums text-[20px] font-bold tracking-[-0.02em] text-[#141519]">
                               {formatRs(packPrice)}
                             </div>
                             <div className="tabular-nums text-[12px] font-medium text-[var(--text-secondary)]">
@@ -971,20 +1256,20 @@ export function PosTerminal({
                               e.stopPropagation();
                               handleAddToCart(medicine);
                             }}
-                            className={`tactile-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] px-4 text-[14px] font-semibold shadow-[var(--shadow-beautiful-sm)] ${
+                            className={`tactile-press inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full px-4 text-[13px] font-bold shadow-xs ${
                               isOutOfStock
-                                ? "cursor-not-allowed bg-slate-200 text-slate-600 shadow-none"
+                                ? "cursor-not-allowed bg-slate-200 text-slate-500 shadow-none"
                                 : isAtCartLimit
-                                  ? "border border-[var(--status-amber-border)] bg-[var(--status-amber-bg)] text-[var(--status-amber-text)] hover:brightness-97"
-                                  : "bg-[var(--accent-emerald)] text-white hover:bg-[var(--accent-emerald-hover)]"
+                                  ? "border border-[var(--status-amber-border)] bg-[var(--status-amber-bg)] text-[var(--status-amber-text)]"
+                                  : "bg-[#141519] text-white hover:bg-[#E4F774] hover:text-[#141519]"
                             }`}
                           >
                             <Plus
-                              strokeWidth={2}
+                              strokeWidth={2.2}
                               className="h-4 w-4 shrink-0"
                               aria-hidden="true"
                             />
-                            <span>{isAtCartLimit ? "Maxed" : "Add"}</span>
+                            <span>{isAtCartLimit ? "Maxed" : "Add to Cart"}</span>
                           </button>
                         </div>
                       </GlassSurface>
@@ -995,25 +1280,36 @@ export function PosTerminal({
             )}
           </div>
 
-          {/* RIGHT COLUMN (~40%): Sticky Architectural Glass Bill Register */}
+          {/* RIGHT COLUMN (~40%): Sticky Bill Register with Flight Landing Target */}
           <GlassSurface
             id="current-bill-panel"
             variant="panel"
             as="aside"
             aria-label="Current bill drawer"
-            className="flex min-w-0 flex-col gap-5 p-5 sm:p-6 lg:sticky lg:top-[126px]"
+            className="flex min-w-0 flex-col gap-5 rounded-[24px] p-5 sm:p-6 lg:sticky lg:top-6"
           >
-            {/* Drawer Header */}
+            {/* Drawer Header with Cart Landing Target Badge */}
             <div className="flex items-center justify-between gap-3 border-b border-slate-900/8 pb-4">
               <div className="min-w-0">
-                <div className="flex items-center gap-2.5">
-                  <h2 className="text-[18px] font-bold tracking-[-0.015em] text-[var(--text-primary)]">
+                <div
+                  ref={cartTargetBadgeRef}
+                  className="flex items-center gap-2.5"
+                >
+                  <h2 className="text-[19px] font-bold tracking-[-0.02em] text-[#141519]">
                     Current Bill
                   </h2>
-                  <span className="rounded-full bg-[var(--accent-emerald-soft)] px-2.5 py-0.5 tabular-nums text-[12px] font-bold text-[var(--accent-emerald-text)]">
+                  <motion.span
+                    animate={
+                      cartBadgePulse
+                        ? { scale: [1, 1.24, 1] }
+                        : { scale: 1 }
+                    }
+                    transition={{ duration: 0.32 }}
+                    className="rounded-full bg-[#E4F774] px-3 py-0.5 tabular-nums text-[12px] font-bold text-[#141519] ring-1 ring-[#141519]/15"
+                  >
                     {syncedCart.length}{" "}
                     {syncedCart.length === 1 ? "item" : "items"}
-                  </span>
+                  </motion.span>
                 </div>
                 <div className="mt-1 font-mono text-[12px] font-medium text-[var(--text-secondary)]">
                   {nextInvoiceNumber}
@@ -1030,25 +1326,25 @@ export function PosTerminal({
                   setBillError(null);
                 }}
                 disabled={syncedCart.length === 0 || isPassingBill}
-                className="glass-pill tactile-press min-h-[44px] rounded-[12px] px-3.5 text-[13px] font-semibold text-[var(--text-strong-muted)] hover:bg-white hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-45"
+                className="tactile-press min-h-[44px] rounded-full border border-slate-900/10 bg-white px-4 text-[13px] font-semibold text-[#141519] hover:bg-[#F2F3F0] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Clear
               </button>
             </div>
 
-            {/* Cart Items with Scroll Containment & Intentional Entry/Exit Motion */}
+            {/* Cart Items with Scroll Containment & Landing Highlight */}
             {syncedCart.length === 0 ? (
-              <div className="segmented-track flex flex-col items-center justify-center gap-2 rounded-[16px] px-4 py-10 text-center">
+              <div className="segmented-track flex flex-col items-center justify-center gap-2 rounded-[18px] px-4 py-10 text-center">
                 <ReceiptText
                   strokeWidth={1.75}
                   className="h-7 w-7 text-[var(--text-muted)]"
                   aria-hidden="true"
                 />
-                <p className="text-[15px] font-semibold text-[var(--text-primary)]">
+                <p className="text-[15px] font-bold text-[#141519]">
                   Bill is empty
                 </p>
                 <p className="text-[13px] text-[var(--text-secondary)]">
-                  Select Loose, Patta, or Dabbi and click Add to begin billing.
+                  Select Loose, Tablet Pack, or Full Box and click Add to Cart.
                 </p>
               </div>
             ) : (
@@ -1073,36 +1369,42 @@ export function PosTerminal({
                         remainingOtherLines;
                     const isEditingDiscount =
                       editingDiscountLineId === item.lineId;
+                    const isFreshlyAdded = lastAddedLineId === item.lineId;
 
                     return (
                       <motion.li
                         key={item.lineId}
                         layout="position"
-                        initial={{ opacity: 0, y: 6, scale: 0.985 }}
+                        initial={{ opacity: 0, y: 8, scale: 0.98 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{
                           opacity: 0,
                           y: -6,
-                          scale: 0.985,
-                          transition: { duration: 0.15, ease: [0.23, 1, 0.32, 1] },
+                          scale: 0.98,
+                          transition: {
+                            duration: 0.15,
+                            ease: [0.23, 1, 0.32, 1],
+                          },
                         }}
                         transition={{
                           duration: 0.22,
                           ease: [0.23, 1, 0.32, 1],
                         }}
-                        className={`porcelain-card flex flex-col gap-3 rounded-[16px] p-3.5 ${
+                        className={`porcelain-card flex flex-col gap-3 rounded-[18px] p-3.5 transition-colors duration-300 ${
                           exceedsLiveStock
                             ? "border-[var(--status-rose-border)] bg-[var(--status-rose-bg)]"
-                            : ""
+                            : isFreshlyAdded
+                              ? "border-[#141519]/30 bg-[#E4F774]/45"
+                              : ""
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <div className="text-[15px] font-semibold leading-snug text-[var(--text-primary)]">
+                            <div className="text-[15px] font-bold leading-snug text-[#141519]">
                               {item.medicineName}
                             </div>
                             <div className="mt-1 flex flex-wrap items-center gap-2">
-                              <span className="rounded-[6px] bg-slate-100/90 px-2 py-0.5 text-[11px] font-semibold text-[var(--text-strong-muted)] ring-1 ring-slate-900/8">
+                              <span className="rounded-full bg-[#141519] px-2.5 py-0.5 text-[11px] font-bold text-[#E4F774]">
                                 {getUnitLabel(
                                   {
                                     unitsPerStrip:
@@ -1114,7 +1416,7 @@ export function PosTerminal({
                                   item.unitType
                                 )}
                               </span>
-                              <span className="tabular-nums text-[12px] font-medium text-[var(--text-secondary)]">
+                              <span className="tabular-nums text-[12px] font-semibold text-[var(--text-secondary)]">
                                 {item.baseUnitsCount}{" "}
                                 {item.baseUnitsCount === 1 ? "unit" : "units"}{" "}
                                 total
@@ -1141,12 +1443,12 @@ export function PosTerminal({
                             aria-expanded={isEditingDiscount}
                             aria-label={`Override discount for ${item.medicineName}`}
                             title="Click to set a custom % discount for this row"
-                            className={`tactile-press inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-full px-3 py-1 tabular-nums text-[11px] font-semibold ${
+                            className={`tactile-press inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-full px-3 py-1 tabular-nums text-[11px] font-bold ${
                               item.manualDiscountOverride
-                                ? "border border-[var(--accent-sky-border)] bg-[var(--accent-sky-soft)] text-[var(--accent-sky-text)]"
+                                ? "border border-[#141519] bg-[#141519] text-[#E4F774]"
                                 : item.discountPercent > 0
-                                  ? "bg-[var(--accent-emerald-soft)] text-[var(--accent-emerald-text)] hover:brightness-97"
-                                  : "bg-slate-100/85 text-[var(--text-secondary)] ring-1 ring-slate-900/8 hover:bg-slate-100"
+                                  ? "bg-[#E4F774] text-[#141519] ring-1 ring-[#141519]/15"
+                                  : "bg-white text-[var(--text-secondary)] ring-1 ring-slate-900/10"
                             }`}
                           >
                             <span>
@@ -1166,11 +1468,11 @@ export function PosTerminal({
 
                         {/* Inline Compact Row Discount Override Editor */}
                         {isEditingDiscount ? (
-                          <div className="flex flex-col gap-2 rounded-[12px] border border-[var(--accent-sky-border)] bg-slate-50/90 p-2.5">
+                          <div className="flex flex-col gap-2 rounded-[14px] border border-slate-900/15 bg-white p-2.5">
                             <div className="flex flex-wrap items-center gap-2">
                               <label
                                 htmlFor={`row-discount-${item.lineId}`}
-                                className="text-[12px] font-semibold text-[var(--text-strong-muted)]"
+                                className="text-[12px] font-bold text-[#141519]"
                               >
                                 Row %
                               </label>
@@ -1196,18 +1498,18 @@ export function PosTerminal({
                                     setEditingDiscountError(null);
                                   }
                                 }}
-                                className="min-h-[44px] w-20 rounded-[10px] border border-slate-900/15 bg-white px-2.5 text-base font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent-sky)] focus:outline-none sm:text-[13px]"
+                                className="min-h-[42px] w-20 rounded-[10px] border border-slate-900/15 bg-[#F2F3F0] px-2.5 text-base font-bold tabular-nums text-[#141519] focus:border-[#141519] focus:outline-none sm:text-[13px]"
                               />
                               <button
                                 type="button"
                                 onClick={() =>
                                   handleApplyRowDiscount(item.lineId)
                                 }
-                                className="tactile-press inline-flex min-h-[44px] items-center gap-1 rounded-[10px] bg-[var(--accent-emerald)] px-3 text-[12px] font-semibold text-white hover:bg-[var(--accent-emerald-hover)]"
+                                className="tactile-press inline-flex min-h-[42px] items-center gap-1 rounded-full bg-[#141519] px-3.5 text-[12px] font-bold text-white"
                               >
                                 <Check
                                   strokeWidth={2}
-                                  className="h-3.5 w-3.5"
+                                  className="h-3.5 w-3.5 text-[#E4F774]"
                                   aria-hidden="true"
                                 />
                                 <span>Apply</span>
@@ -1218,7 +1520,7 @@ export function PosTerminal({
                                   onClick={() =>
                                     handleResetRowDiscount(item.lineId)
                                   }
-                                  className="tactile-press inline-flex min-h-[44px] items-center gap-1 rounded-[10px] border border-slate-900/10 bg-white px-2.5 text-[12px] font-semibold text-[var(--text-strong-muted)] hover:bg-slate-50"
+                                  className="tactile-press inline-flex min-h-[42px] items-center gap-1 rounded-full border border-slate-900/10 bg-[#F2F3F0] px-3 text-[12px] font-semibold text-[#141519]"
                                 >
                                   <RotateCcw
                                     className="h-3 w-3"
@@ -1234,7 +1536,7 @@ export function PosTerminal({
                                   setEditingDiscountError(null);
                                 }}
                                 aria-label="Cancel row discount override"
-                                className="tactile-press ml-auto flex h-11 w-11 items-center justify-center rounded-[10px] text-[var(--text-secondary)] hover:bg-slate-200/70"
+                                className="tactile-press ml-auto flex h-10 w-10 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-slate-200/70"
                               >
                                 <X className="h-3.5 w-3.5" aria-hidden="true" />
                               </button>
@@ -1257,7 +1559,7 @@ export function PosTerminal({
                               type="button"
                               onClick={() => handleUpdateQty(item.lineId, -1)}
                               aria-label={`Decrease quantity for ${item.medicineName}`}
-                              className="tactile-press flex h-11 w-11 items-center justify-center rounded-[12px] border border-slate-900/10 bg-white text-[var(--text-primary)] shadow-[var(--shadow-beautiful-sm)] hover:bg-slate-50"
+                              className="tactile-press flex h-10 w-10 items-center justify-center rounded-full border border-slate-900/10 bg-white text-[#141519] shadow-2xs hover:bg-[#141519] hover:text-white"
                             >
                               <Minus
                                 strokeWidth={2}
@@ -1265,7 +1567,7 @@ export function PosTerminal({
                                 aria-hidden="true"
                               />
                             </button>
-                            <span className="min-w-[28px] text-center tabular-nums text-[15px] font-bold text-[var(--text-primary)]">
+                            <span className="min-w-[28px] text-center tabular-nums text-[15px] font-bold text-[#141519]">
                               {item.packQuantity}
                             </span>
                             <button
@@ -1273,9 +1575,9 @@ export function PosTerminal({
                               onClick={() => handleUpdateQty(item.lineId, 1)}
                               aria-disabled={!canIncrement}
                               aria-label={`Increase quantity for ${item.medicineName}`}
-                              className={`tactile-press flex h-11 w-11 items-center justify-center rounded-[12px] border ${
+                              className={`tactile-press flex h-10 w-10 items-center justify-center rounded-full border ${
                                 canIncrement
-                                  ? "border-slate-900/10 bg-white text-[var(--text-primary)] shadow-[var(--shadow-beautiful-sm)] hover:bg-slate-50"
+                                  ? "border-slate-900/10 bg-white text-[#141519] shadow-2xs hover:bg-[#141519] hover:text-white"
                                   : "border-[var(--status-amber-border)] bg-[var(--status-amber-bg)] text-[var(--status-amber-text)] opacity-85"
                               }`}
                             >
@@ -1289,7 +1591,7 @@ export function PosTerminal({
                               type="button"
                               onClick={() => handleRemoveLine(item.lineId)}
                               aria-label={`Remove ${item.medicineName} from bill`}
-                              className="tactile-press flex h-11 w-11 items-center justify-center rounded-[12px] text-[var(--text-secondary)] hover:bg-[var(--status-rose-bg)] hover:text-[var(--status-rose-text)]"
+                              className="tactile-press flex h-10 w-10 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--status-rose-bg)] hover:text-[var(--status-rose-text)]"
                             >
                               <Trash2
                                 strokeWidth={1.85}
@@ -1300,7 +1602,7 @@ export function PosTerminal({
                           </div>
 
                           <div className="text-right">
-                            <div className="tabular-nums text-[16px] font-bold text-[var(--text-primary)]">
+                            <div className="tabular-nums text-[16px] font-bold text-[#141519]">
                               {formatRs(lineTotals.netTotal)}
                             </div>
                             {lineTotals.discountAmount > 0 ? (
@@ -1317,13 +1619,13 @@ export function PosTerminal({
               </ul>
             )}
 
-            {/* Selective Discount Presets (Concentric Track) */}
+            {/* Selective Discount Presets (Obsidian & Volt Track) */}
             <div className="flex flex-col gap-2.5 border-t border-slate-900/8 pt-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[14px] font-semibold text-[var(--text-primary)]">
+                <span className="text-[14px] font-bold text-[#141519]">
                   Selective Discount
                 </span>
-                <span className="tabular-nums text-[12px] font-medium text-[var(--text-secondary)]">
+                <span className="tabular-nums text-[12px] font-semibold text-[var(--text-secondary)]">
                   {syncedCart.length > 0 &&
                   discountEligibilityBreakdown.netRateCount > 0
                     ? `${discountEligibilityBreakdown.eligibleCount} eligible · ${discountEligibilityBreakdown.netRateCount} net rate`
@@ -1331,7 +1633,7 @@ export function PosTerminal({
                 </span>
               </div>
 
-              <div className="segmented-track grid grid-cols-4 gap-1 rounded-[14px] p-1">
+              <div className="segmented-track grid grid-cols-4 gap-1 rounded-full p-1">
                 {DISCOUNT_PRESETS.map((preset) => {
                   const isSelected = discountPreset === preset.id;
                   return (
@@ -1340,10 +1642,10 @@ export function PosTerminal({
                       type="button"
                       onClick={() => handlePresetChange(preset.id)}
                       aria-pressed={isSelected}
-                      className={`tactile-press min-h-[44px] rounded-[10px] border px-2 text-[14px] font-semibold tabular-nums ${
+                      className={`tactile-press min-h-[40px] rounded-full px-2 text-[13px] font-bold tabular-nums ${
                         isSelected
-                          ? "border-transparent bg-[var(--accent-emerald)] text-white shadow-[var(--shadow-beautiful-sm)]"
-                          : "border-transparent bg-transparent text-[var(--text-strong-muted)] hover:bg-white/75 hover:text-[var(--text-primary)]"
+                          ? "bg-[#141519] text-[#E4F774] shadow-xs"
+                          : "text-[#272932] hover:bg-white/80 hover:text-[#141519]"
                       }`}
                     >
                       {preset.label}
@@ -1357,7 +1659,7 @@ export function PosTerminal({
                   <div className="flex items-center gap-2">
                     <label
                       htmlFor="custom-discount-input"
-                      className="text-[13px] font-medium text-[var(--text-secondary)]"
+                      className="text-[13px] font-semibold text-[var(--text-secondary)]"
                     >
                       Custom %
                     </label>
@@ -1378,7 +1680,7 @@ export function PosTerminal({
                         );
                         setCustomDiscount(String(clamped));
                       }}
-                      className="min-h-[44px] w-28 rounded-[12px] border border-slate-900/12 bg-white px-3 text-base font-semibold tabular-nums text-[var(--text-primary)] shadow-[var(--shadow-beautiful-sm)] focus:border-[var(--accent-sky)] focus:outline-none sm:text-[15px]"
+                      className="min-h-[42px] w-28 rounded-full border border-slate-900/15 bg-white px-3.5 text-base font-bold tabular-nums text-[#141519] focus:border-[#141519] focus:outline-none sm:text-[14px]"
                     />
                   </div>
                   {customDiscountValidationNotice ? (
@@ -1393,14 +1695,13 @@ export function PosTerminal({
               ) : null}
             </div>
 
-            {/* Payment Method Pills */}
+            {/* Custom Branded Payment Methods: Cash, Debit Card, JazzCash */}
             <div className="flex flex-col gap-2.5">
-              <span className="text-[14px] font-semibold text-[var(--text-primary)]">
+              <span className="text-[14px] font-bold text-[#141519]">
                 Payment Method
               </span>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.65fr)]">
+              <div className="grid grid-cols-3 gap-2">
                 {PAYMENT_METHODS.map((method) => {
-                  const Icon = method.icon;
                   const isSelected = paymentMethod === method.id;
                   return (
                     <button
@@ -1408,17 +1709,13 @@ export function PosTerminal({
                       type="button"
                       onClick={() => setPaymentMethod(method.id)}
                       aria-pressed={isSelected}
-                      className={`tactile-press flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] border px-3 text-[13px] font-semibold ${
+                      className={`tactile-press flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-[16px] border px-2 py-1.5 text-[12px] font-bold ${
                         isSelected
-                          ? "border-[var(--accent-sky)] bg-[var(--accent-sky-soft)] text-[var(--accent-sky-text)]"
-                          : "border-slate-900/10 bg-white/85 text-[var(--text-strong-muted)] shadow-[var(--shadow-beautiful-sm)] hover:bg-white"
+                          ? "border-[#141519] bg-[#E4F774] text-[#141519] shadow-xs"
+                          : "border-slate-900/10 bg-white text-[#272932] hover:bg-[#F2F3F0]"
                       }`}
                     >
-                      <Icon
-                        strokeWidth={1.85}
-                        className="h-4 w-4 shrink-0"
-                        aria-hidden="true"
-                      />
+                      {method.renderIcon("h-5 w-7 shrink-0")}
                       <span className="truncate">{method.label}</span>
                     </button>
                   );
@@ -1426,13 +1723,13 @@ export function PosTerminal({
               </div>
             </div>
 
-            {/* Totals & Atomic Pass Bill CTA */}
+            {/* Totals & Atomic Pass Bill Obsidian CTA */}
             <div className="flex flex-col gap-3 border-t border-slate-900/8 pt-4">
               <div className="flex items-center justify-between text-[14px]">
                 <span className="font-medium text-[var(--text-secondary)]">
                   Subtotal
                 </span>
-                <span className="tabular-nums font-semibold text-[var(--text-primary)]">
+                <span className="tabular-nums font-bold text-[#141519]">
                   {formatRs(totals.subtotal)}
                 </span>
               </div>
@@ -1441,16 +1738,16 @@ export function PosTerminal({
                 <span className="font-medium text-[var(--text-secondary)]">
                   Discount Saved
                 </span>
-                <span className="tabular-nums font-semibold text-[var(--accent-emerald-text)]">
+                <span className="rounded-full bg-[#E4F774] px-2.5 py-0.5 tabular-nums text-[13px] font-bold text-[#141519]">
                   -{formatRs(totals.discountAmount)}
                 </span>
               </div>
 
               <div className="flex items-baseline justify-between border-t border-slate-900/8 pt-3">
-                <span className="text-[16px] font-bold text-[var(--text-primary)]">
+                <span className="text-[16px] font-bold text-[#141519]">
                   Grand Total
                 </span>
-                <span className="tabular-nums text-[28px] font-bold leading-none tracking-[-0.025em] text-[var(--text-primary)] sm:text-[32px]">
+                <span className="tabular-nums text-[28px] font-bold leading-none tracking-[-0.03em] text-[#141519] sm:text-[32px]">
                   {formatRs(totals.totalAmount)}
                 </span>
               </div>
@@ -1476,7 +1773,7 @@ export function PosTerminal({
                     <button
                       type="button"
                       onClick={handleRemoveUnavailableLines}
-                      className="tactile-press min-h-[44px] rounded-[10px] bg-[var(--status-rose)] px-3 text-[12px] font-semibold text-white hover:opacity-95"
+                      className="tactile-press min-h-[40px] rounded-full bg-[var(--status-rose)] px-3 text-[12px] font-semibold text-white"
                     >
                       Remove unavailable
                     </button>
@@ -1502,10 +1799,10 @@ export function PosTerminal({
                 <div
                   role="status"
                   aria-live="polite"
-                  className="flex items-center gap-2 rounded-[14px] border border-[var(--accent-emerald-border)] bg-[var(--accent-emerald-soft)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--accent-emerald-text)]"
+                  className="flex items-center gap-2 rounded-[14px] border border-[#141519]/20 bg-[#E4F774] px-3.5 py-2.5 text-[13px] font-bold text-[#141519]"
                 >
                   <Check
-                    strokeWidth={2}
+                    strokeWidth={2.2}
                     className="h-4 w-4 shrink-0"
                     aria-hidden="true"
                   />
@@ -1520,23 +1817,23 @@ export function PosTerminal({
                   syncedCart.length === 0 || hasOverLimitLine || isPassingBill
                 }
                 onClick={() => void handlePassBill()}
-                className="tactile-press flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-[14px] bg-[var(--accent-emerald)] px-5 text-[16px] font-semibold text-white shadow-[var(--shadow-beautiful-md)] hover:bg-[var(--accent-emerald-hover)] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 disabled:shadow-none"
+                className="tactile-press flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-full bg-[#141519] px-5 text-[16px] font-bold text-white shadow-md hover:bg-[#23252D] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 disabled:shadow-none"
               >
                 {isPassingBill ? (
                   <Loader2
-                    className="h-5 w-5 shrink-0 animate-spin"
+                    className="h-5 w-5 shrink-0 animate-spin text-[#E4F774]"
                     aria-hidden="true"
                   />
                 ) : (
                   <ReceiptText
-                    strokeWidth={1.9}
-                    className="h-5 w-5 shrink-0"
+                    strokeWidth={2}
+                    className="h-5 w-5 shrink-0 text-[#E4F774]"
                     aria-hidden="true"
                   />
                 )}
                 <span>{isPassingBill ? "Passing Bill…" : "Pass Bill"}</span>
                 {!isPassingBill ? (
-                  <kbd className="ml-1 hidden rounded-[6px] bg-black/15 px-2 py-0.5 font-mono text-[11px] font-medium text-inherit sm:inline-block">
+                  <kbd className="ml-1 hidden rounded-full bg-white/15 px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#E4F774] sm:inline-block">
                     F9 / Ctrl+Enter
                   </kbd>
                 ) : null}
@@ -1545,19 +1842,16 @@ export function PosTerminal({
           </GlassSurface>
         </div>
 
-        {/* Mobile Floating Frosted Checkout Dock (eliminates hunting below 14 cards) */}
+        {/* Mobile Floating Checkout Dock */}
         {syncedCart.length > 0 ? (
           <div className="fixed inset-x-4 bottom-4 z-20 lg:hidden">
-            <GlassSurface
-              variant="panel"
-              className="flex items-center justify-between gap-3 px-4 py-2.5"
-            >
+            <div className="obsidian-bento-card flex items-center justify-between gap-3 rounded-full px-5 py-3 shadow-2xl">
               <div className="min-w-0">
-                <div className="tabular-nums text-[12px] font-semibold text-[var(--text-secondary)]">
+                <div className="tabular-nums text-[11px] font-semibold text-white/75">
                   {syncedCart.length}{" "}
                   {syncedCart.length === 1 ? "item" : "items"} in bill
                 </div>
-                <div className="tabular-nums text-[18px] font-bold text-[var(--text-primary)]">
+                <div className="tabular-nums text-[18px] font-bold text-[#E4F774]">
                   {formatRs(totals.totalAmount)}
                 </div>
               </div>
@@ -1568,12 +1862,12 @@ export function PosTerminal({
                     .getElementById("current-bill-panel")
                     ?.scrollIntoView({ behavior: "smooth", block: "start" });
                 }}
-                className="tactile-press inline-flex min-h-[44px] items-center gap-2 rounded-[12px] bg-[var(--accent-emerald)] px-4 text-[14px] font-semibold text-white shadow-[var(--shadow-beautiful-sm)] hover:bg-[var(--accent-emerald-hover)]"
+                className="tactile-press inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#E4F774] px-4 text-[13px] font-bold text-[#141519]"
               >
                 <span>Review Bill</span>
                 <ArrowDown className="h-4 w-4" aria-hidden="true" />
               </button>
-            </GlassSurface>
+            </div>
           </div>
         ) : null}
       </section>

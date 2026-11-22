@@ -15,8 +15,8 @@ function formatUnitSummary(
   packQty: number,
   baseUnits: number
 ): string {
-  if (unitType === "STRIP") return `${packQty} Patta (${baseUnits}u)`;
-  if (unitType === "BOX") return `${packQty} Dabbi (${baseUnits}u)`;
+  if (unitType === "STRIP") return `${packQty} Tablet Pack (${baseUnits}u)`;
+  if (unitType === "BOX") return `${packQty} Full Box (${baseUnits}u)`;
   return `${packQty} Loose`;
 }
 

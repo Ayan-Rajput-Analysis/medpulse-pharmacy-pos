@@ -133,8 +133,8 @@ export function getUnitLabel(
       ? "Loose"
       : getBaseSingleUnitNoun(medicine.category);
   }
-  if (unitType === "STRIP") return "Patta";
-  return "Dabbi";
+  if (unitType === "STRIP") return "Tablet Pack";
+  return "Full Box";
 }
 
 export function getUnitShortSubtitle(
@@ -143,7 +143,7 @@ export function getUnitShortSubtitle(
 ): string {
   const multiplier = getUnitMultiplier(medicine, unitType);
   if (unitType === "LOOSE") return "1 unit";
-  if (unitType === "STRIP") return `Strip · ${multiplier}u`;
+  if (unitType === "STRIP") return `Pack · ${multiplier}u`;
   return `Box · ${multiplier}u`;
 }
 
@@ -166,7 +166,7 @@ export function formatPackBreakdown(
     const boxes = Math.floor(qty / unitsPerBox);
     const rem = qty % unitsPerBox;
     const parts: string[] = [];
-    if (boxes > 0) parts.push(`${boxes} Dabbi`);
+    if (boxes > 0) parts.push(`${boxes} Full Box`);
     if (rem > 0) parts.push(`${rem} ${rem === 1 ? "unit" : "units"}`);
     return parts.join(" · ");
   }
@@ -177,8 +177,8 @@ export function formatPackBreakdown(
   const loose = afterBoxes % unitsPerStrip;
 
   const parts: string[] = [];
-  if (boxes > 0) parts.push(`${boxes} Dabbi`);
-  if (strips > 0) parts.push(`${strips} Patta`);
+  if (boxes > 0) parts.push(`${boxes} Full Box`);
+  if (strips > 0) parts.push(`${strips} Tablet Pack`);
   if (loose > 0) parts.push(`${loose} Loose`);
 
   return parts.join(" · ");
