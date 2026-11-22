@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowDown,
+  ArrowUp,
   ArrowUpRight,
   Check,
   Loader2,
@@ -177,7 +178,7 @@ export function PosTerminal({
     Record<string, SoldUnitType>
   >({});
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [discountPreset, setDiscountPreset] = useState<DiscountPreset>("10");
+  const [discountPreset, setDiscountPreset] = useState<DiscountPreset>("0");
   const [customDiscount, setCustomDiscount] = useState<string>("5");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("Cash");
   const [highlightedIndex, setHighlightedIndex] = useState<number>(0);
@@ -206,7 +207,25 @@ export function PosTerminal({
   const cardElementRefs = useRef<Map<string, HTMLElement>>(new Map());
   const visualStageRefs = useRef<Map<string, HTMLElement>>(new Map());
   const cartTargetBadgeRef = useRef<HTMLDivElement>(null);
+  const currentBillPanelRef = useRef<HTMLElement>(null);
+  const cartItemsListRef = useRef<HTMLUListElement>(null);
   const isSubmittingBillRef = useRef(false);
+
+  const handleScrollCurrentBill = (direction: "up" | "down") => {
+    const delta = direction === "up" ? -180 : 180;
+    const listEl = cartItemsListRef.current;
+    if (
+      listEl &&
+      listEl.scrollHeight > listEl.clientHeight + 4 &&
+      ((direction === "up" && listEl.scrollTop > 0) ||
+        (direction === "down" &&
+          listEl.scrollTop + listEl.clientHeight < listEl.scrollHeight - 2))
+    ) {
+      listEl.scrollBy({ top: delta, behavior: "smooth" });
+      return;
+    }
+    currentBillPanelRef.current?.scrollBy({ top: delta, behavior: "smooth" });
+  };
 
   const activeDiscountRate = useMemo(
     () => computePresetRate(discountPreset, customDiscount),
@@ -471,14 +490,29 @@ export function PosTerminal({
   };
 
   const handlePresetChange = (preset: DiscountPreset) => {
-    setDiscountPreset(preset);
-    const nextRate = computePresetRate(preset, customDiscount);
+    // Clicking an active non-zero preset (e.g. 10% or 12%) toggles it off back to 0%
+    const nextPreset: DiscountPreset =
+      discountPreset === preset && preset !== "0" ? "0" : preset;
+    setDiscountPreset(nextPreset);
+    const nextRate = computePresetRate(nextPreset, customDiscount);
     setCart((prev) =>
       applyDiscountPresetToCart(
         syncCartWithMedicines(prev, medicines, activeDiscountRate),
         nextRate
       )
     );
+  };
+
+  const handleClearBillAndDiscounts = () => {
+    setCart([]);
+    setDiscountPreset("0");
+    setCustomDiscount("5");
+    setPaymentMethod("Cash");
+    setEditingDiscountLineId(null);
+    setEditingDiscountError(null);
+    setStockNotice(null);
+    setBillError(null);
+    setBillSuccessBanner(null);
   };
 
   const handleCustomDiscountChange = (nextValue: string) => {
@@ -578,6 +612,9 @@ export function PosTerminal({
       }
 
       setCart([]);
+      setDiscountPreset("0");
+      setCustomDiscount("5");
+      setPaymentMethod("Cash");
       setEditingDiscountLineId(null);
       setEditingDiscountError(null);
       setStockNotice(null);
@@ -1280,16 +1317,18 @@ export function PosTerminal({
             )}
           </div>
 
-          {/* RIGHT COLUMN (~40%): Sticky Bill Register with Flight Landing Target */}
-          <GlassSurface
+          {/* RIGHT COLUMN (~40%): Sticky Bill Register with Mini Scrollbar & Flight Landing Target */}
+          <div
+            ref={(el: HTMLDivElement | null) => {
+              currentBillPanelRef.current = el;
+            }}
             id="current-bill-panel"
-            variant="panel"
-            as="aside"
+            role="region"
             aria-label="Current bill drawer"
-            className="flex min-w-0 flex-col gap-5 rounded-[24px] p-5 sm:p-6 lg:sticky lg:top-6"
+            className="glass-panel mini-scrollbar flex max-h-[540px] min-w-0 flex-col gap-4 overflow-y-auto overscroll-contain rounded-[24px] p-4 sm:p-5 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)]"
           >
-            {/* Drawer Header with Cart Landing Target Badge */}
-            <div className="flex items-center justify-between gap-3 border-b border-slate-900/8 pb-4">
+            {/* Drawer Header with Cart Landing Target Badge, Mini Up/Down Scroll Controls & Clear */}
+            <div className="flex items-center justify-between gap-2 border-b border-slate-900/8 pb-3.5">
               <div className="min-w-0">
                 <div
                   ref={cartTargetBadgeRef}
@@ -1316,25 +1355,53 @@ export function PosTerminal({
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setCart([]);
-                  setEditingDiscountLineId(null);
-                  setEditingDiscountError(null);
-                  setStockNotice(null);
-                  setBillError(null);
-                }}
-                disabled={syncedCart.length === 0 || isPassingBill}
-                className="tactile-press min-h-[44px] rounded-full border border-slate-900/10 bg-white px-4 text-[13px] font-semibold text-[#141519] hover:bg-[#F2F3F0] disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Clear
-              </button>
+              <div className="flex items-center gap-1.5">
+                {/* Mini Scroll Upside / Downside Controls for Current Bill */}
+                <div
+                  role="group"
+                  aria-label="Scroll current bill upside or downside"
+                  className="segmented-track inline-flex items-center gap-0.5 rounded-full p-0.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleScrollCurrentBill("up")}
+                    aria-label="Scroll bill upside"
+                    title="Scroll bill upside"
+                    className="tactile-press flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#141519] shadow-2xs hover:bg-[#141519] hover:text-[#E4F774]"
+                  >
+                    <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleScrollCurrentBill("down")}
+                    aria-label="Scroll bill downside"
+                    title="Scroll bill downside"
+                    className="tactile-press flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#141519] shadow-2xs hover:bg-[#141519] hover:text-[#E4F774]"
+                  >
+                    <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleClearBillAndDiscounts}
+                  disabled={
+                    (syncedCart.length === 0 &&
+                      discountPreset === "0" &&
+                      paymentMethod === "Cash" &&
+                      !billSuccessBanner) ||
+                    isPassingBill
+                  }
+                  className="tactile-press min-h-[38px] rounded-full border border-slate-900/10 bg-white px-3.5 text-[13px] font-semibold text-[#141519] hover:bg-[#F2F3F0] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Clear
+                </button>
+              </div>
             </div>
 
-            {/* Cart Items with Scroll Containment & Landing Highlight */}
+            {/* Cart Items with Mini Scrollbar, Scroll Containment & Landing Highlight */}
             {syncedCart.length === 0 ? (
-              <div className="segmented-track flex flex-col items-center justify-center gap-2 rounded-[18px] px-4 py-10 text-center">
+              <div className="segmented-track flex flex-col items-center justify-center gap-2 rounded-[18px] px-4 py-8 text-center">
                 <ReceiptText
                   strokeWidth={1.75}
                   className="h-7 w-7 text-[var(--text-muted)]"
@@ -1349,8 +1416,9 @@ export function PosTerminal({
               </div>
             ) : (
               <ul
+                ref={cartItemsListRef}
                 aria-label="Bill line items"
-                className="flex max-h-[360px] flex-col gap-3 overflow-y-auto overscroll-contain pr-1"
+                className="mini-scrollbar flex max-h-[250px] flex-col gap-2.5 overflow-y-auto overscroll-contain pr-1.5"
               >
                 <AnimatePresence initial={false} mode="popLayout">
                   {syncedCart.map((item) => {
@@ -1839,7 +1907,7 @@ export function PosTerminal({
                 ) : null}
               </button>
             </div>
-          </GlassSurface>
+          </div>
         </div>
 
         {/* Mobile Floating Checkout Dock */}

@@ -224,6 +224,32 @@
   background-clip: content-box;
 }
 
+/* === VISIBLE MINI SCROLLBAR FOR CURRENT BILL SECTION === */
+.mini-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(20, 21, 25, 0.48) rgba(20, 21, 25, 0.07);
+}
+
+.mini-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.mini-scrollbar::-webkit-scrollbar-track {
+  background: rgba(20, 21, 25, 0.07);
+  border-radius: 9999px;
+  margin-block: 10px;
+}
+
+.mini-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(20, 21, 25, 0.48);
+  border-radius: 9999px;
+}
+
+.mini-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #141519;
+}
+
 /* === NATIVE TOP-LAYER MODAL DIALOGS (modern-web-guidance compliant) === */
 @layer components {
   dialog.medpulse-dialog {
