@@ -83,7 +83,7 @@ export function AppHeader({
                 onClick={onResetDemo}
                 disabled={!onResetDemo}
                 aria-label="Reset Demo"
-                className="glass-pill inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3.5 text-[13px] font-semibold text-[var(--text-strong-muted)] transition-colors hover:bg-white/90 hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-55 lg:hidden"
+                className="glass-pill inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-xl px-2.5 text-[13px] font-semibold text-[var(--text-strong-muted)] transition-colors hover:bg-white/90 hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-55 sm:px-3.5 lg:hidden"
               >
                 <RotateCcw className="h-4 w-4" aria-hidden="true" />
                 <span className="hidden sm:inline">Reset Demo</span>
@@ -93,7 +93,7 @@ export function AppHeader({
             {/* Center: 3-Tab Segmented Navigation */}
             <nav
               aria-label="Primary workspace navigation"
-              className="glass-pill flex w-full items-center gap-1.5 rounded-2xl p-1.5 lg:w-auto"
+              className="glass-pill flex w-full items-center gap-1 rounded-2xl p-1 sm:gap-1.5 sm:p-1.5 lg:w-auto"
             >
               {NAV_TABS.map((tab) => {
                 const Icon = tab.icon;
@@ -105,7 +105,7 @@ export function AppHeader({
                     type="button"
                     onClick={() => onTabChange(tab.id)}
                     aria-current={isActive ? "page" : undefined}
-                    className={`relative flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2 text-[14px] font-semibold transition-colors sm:text-[15px] lg:flex-initial ${
+                    className={`relative flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors sm:gap-2 sm:px-4 sm:text-[15px] lg:flex-initial ${
                       isActive
                         ? "text-[var(--text-primary)]"
                         : "text-[var(--text-strong-muted)] hover:bg-white/55 hover:text-[var(--text-primary)]"
@@ -142,16 +142,13 @@ export function AppHeader({
             <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
               <div className="flex flex-wrap items-center gap-2">
                 {/* Today's Sales KPI Pill */}
-                <div
-                  className="glass-pill inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3.5"
-                  aria-label={`Today's sales ${formatCurrencyRs(todaySalesRs)}`}
-                >
+                <div className="glass-pill inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3.5">
                   <Banknote
                     className="h-4 w-4 shrink-0 text-[var(--accent-emerald-bright)]"
                     aria-hidden="true"
                   />
                   <span className="text-[12px] font-medium text-[var(--text-secondary)]">
-                    Today
+                    Today<span className="sr-only">&apos;s sales</span>
                   </span>
                   <span className="tabular-nums text-[14px] font-bold text-[var(--text-primary)]">
                     {formatCurrencyRs(todaySalesRs)}
@@ -165,11 +162,6 @@ export function AppHeader({
                       ? "border-[var(--status-amber-border)] bg-[var(--status-amber-bg)] text-[var(--status-amber-text)]"
                       : "border-[var(--accent-emerald-border)] bg-[var(--accent-emerald-soft)] text-[var(--accent-emerald-text)]"
                   }`}
-                  aria-label={
-                    hasLowStock
-                      ? `${lowStockCount} low stock medicines`
-                      : "All stock levels healthy"
-                  }
                 >
                   {hasLowStock ? (
                     <AlertTriangle
@@ -183,7 +175,9 @@ export function AppHeader({
                     />
                   )}
                   <span className="tabular-nums font-bold">{lowStockCount}</span>
-                  <span>Low Stock</span>
+                  <span>
+                    Low Stock<span className="sr-only"> medicines</span>
+                  </span>
                 </div>
               </div>
 

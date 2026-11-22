@@ -37,6 +37,7 @@ export interface CartItem {
   baseUnitsCount: number;
   unitPrice: number; // Base unit price
   lineUnitPrice: number; // Price per chosen unit (unitPrice * unitsMultiplier)
+  unitsPerStrip?: number; // Base units per Patta/Strip for accurate Loose label display
   isDiscountEligible: boolean;
   discountPercent: number;
   manualDiscountOverride: boolean;

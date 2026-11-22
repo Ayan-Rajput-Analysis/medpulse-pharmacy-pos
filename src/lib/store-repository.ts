@@ -199,6 +199,7 @@ function sanitizeSaleRecord(raw: unknown): SaleRecord | null {
     if (!cleanItem) return null;
     items.push(cleanItem);
   }
+  if (items.length === 0) return null;
 
   return {
     id,
@@ -219,9 +220,11 @@ export function sanitizePosSnapshot(raw: unknown): PosStoreSnapshot | null {
   if (!Array.isArray(raw.medicines) || !Array.isArray(raw.sales)) return null;
 
   const medicines: Medicine[] = [];
+  const seenMedIds = new Set<string>();
   for (const rawMed of raw.medicines) {
     const cleanMed = sanitizeMedicine(rawMed);
-    if (cleanMed) {
+    if (cleanMed && !seenMedIds.has(cleanMed.id)) {
+      seenMedIds.add(cleanMed.id);
       medicines.push(cleanMed);
     }
   }
@@ -232,9 +235,11 @@ export function sanitizePosSnapshot(raw: unknown): PosStoreSnapshot | null {
   }
 
   const sales: SaleRecord[] = [];
+  const seenSaleIds = new Set<string>();
   for (const rawSale of raw.sales) {
     const cleanSale = sanitizeSaleRecord(rawSale);
-    if (cleanSale) {
+    if (cleanSale && !seenSaleIds.has(cleanSale.id)) {
+      seenSaleIds.add(cleanSale.id);
       sales.push(cleanSale);
     }
   }
@@ -364,7 +369,13 @@ export class LocalPosRepository implements PosRepository {
     }
 
     const handleStorageEvent = (event: StorageEvent) => {
-      if (event.key !== POS_STORAGE_KEY || !event.newValue) return;
+      if (event.key !== POS_STORAGE_KEY) return;
+      if (!event.newValue) {
+        this.cachedSnapshot = null;
+        const seeded = this.load();
+        listener(seeded);
+        return;
+      }
       try {
         const parsed: unknown = JSON.parse(event.newValue);
         const sanitized = sanitizePosSnapshot(parsed);

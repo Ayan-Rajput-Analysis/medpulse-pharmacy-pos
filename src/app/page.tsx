@@ -91,41 +91,54 @@ export default function HomePage() {
     paymentMethod: PaymentMethod;
     discountLabel: string;
   }): PassBillResult => {
+    const latest = posRepository.load();
+    const freshInvoiceNumber = generateNextInvoiceNumber(latest.sales);
     const result = passBillAtomic(
-      medicines,
+      latest.medicines,
       payload.cart,
       payload.paymentMethod,
       payload.discountLabel,
-      nextInvoiceNumber
+      freshInvoiceNumber
     );
 
     if (!result.ok) {
       return result;
     }
 
-    const nextSales = [result.sale, ...sales];
+    const nextSales = [result.sale, ...latest.sales];
     posRepository.save(result.medicines, nextSales);
     setReceiptSale(result.sale);
     return result;
   };
 
   const handleRestock = (medicineId: string, deltaBaseUnits: number) => {
-    const result = applyRestockToMedicine(medicines, medicineId, deltaBaseUnits);
+    const latest = posRepository.load();
+    const result = applyRestockToMedicine(
+      latest.medicines,
+      medicineId,
+      deltaBaseUnits
+    );
     if (!result.ok) return;
-    posRepository.save(result.medicines, sales);
+    posRepository.save(result.medicines, latest.sales);
   };
 
   const handleSaveMedicine = (
     input: MedicineUpsertInput,
     existingId?: string
   ) => {
-    const nextMedicines = upsertMedicineInList(medicines, input, existingId);
-    posRepository.save(nextMedicines, sales);
+    const latest = posRepository.load();
+    const nextMedicines = upsertMedicineInList(
+      latest.medicines,
+      input,
+      existingId
+    );
+    posRepository.save(nextMedicines, latest.sales);
   };
 
   const handleRemoveMedicine = (medicineId: string) => {
-    const nextMedicines = removeMedicineFromList(medicines, medicineId);
-    posRepository.save(nextMedicines, sales);
+    const latest = posRepository.load();
+    const nextMedicines = removeMedicineFromList(latest.medicines, medicineId);
+    posRepository.save(nextMedicines, latest.sales);
   };
 
   const handleResetDemo = () => {
@@ -154,17 +167,19 @@ export default function HomePage() {
         />
 
         <main className="flex-1">
-          {activeTab === "pos" ? (
+          <div hidden={activeTab !== "pos"} aria-hidden={activeTab !== "pos"}>
             <PosTerminal
               key={posResetKey}
+              isActive={activeTab === "pos"}
               medicines={medicines}
               nextInvoiceNumber={nextInvoiceNumber}
               onPassBill={handlePassBill}
             />
-          ) : null}
+          </div>
 
           {activeTab === "inventory" ? (
             <LiveStockWorkspace
+              key={`inventory-${posResetKey}`}
               medicines={medicines}
               onRestock={handleRestock}
               onSaveMedicine={handleSaveMedicine}
@@ -174,6 +189,7 @@ export default function HomePage() {
 
           {activeTab === "bills" ? (
             <BillsHistoryWorkspace
+              key={`bills-${posResetKey}`}
               sales={sales}
               onPrintReceipt={(sale) => setReceiptSale(sale)}
             />
@@ -195,7 +211,7 @@ export default function HomePage() {
               type="button"
               onClick={() => setDemoResetToast(false)}
               aria-label="Dismiss reset confirmation"
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-slate-900/5 hover:text-[var(--text-primary)]"
+              className="flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-slate-900/5 hover:text-[var(--text-primary)]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>

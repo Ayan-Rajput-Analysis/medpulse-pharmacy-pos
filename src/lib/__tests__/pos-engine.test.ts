@@ -13,9 +13,12 @@ import {
   getRemainingAvailableUnits,
   getReservedBaseUnits,
   getUnitMultiplier,
+  getUnitLabel,
   passBillAtomic,
   removeMedicineFromList,
+  roundCurrency,
   setCartLineDiscount,
+  syncCartWithMedicines,
   updateCartLineQuantity,
   upsertMedicineInList,
 } from "@/lib/pos-engine";
@@ -400,4 +403,123 @@ test("LocalPosRepository handles corrupt localStorage recovery and BroadcastChan
       });
     }
   }
+});
+
+test("regression: currency -0/rounding, Loose tablet cart label, syncCartWithMedicines, unique IDs, and snapshot dedup", () => {
+  // 1. Floating-point rounding and zero normalization
+  assert.equal(roundCurrency(1.005), 1.01);
+  assert.equal(roundCurrency(1000.005), 1000.01);
+  assert.equal(Object.is(roundCurrency(-0.001), -0), false);
+  assert.equal(formatRs(-0.001), "Rs. 0");
+
+  // 2. Loose tablet preserves unitsPerStrip so cart label displays "Loose" not "Unit"
+  const medicines = createSeedMedicines();
+  const brufen = findMedicine(medicines, "med-brufen-400");
+  const addLoose = addMedicineToCart([], brufen, "LOOSE", 10);
+  assert.equal(addLoose.ok, true);
+  const looseItem = addLoose.cart[0];
+  assert.ok(looseItem);
+  assert.equal(looseItem.unitsPerStrip, 10);
+  assert.equal(
+    getUnitLabel(
+      {
+        unitsPerStrip: looseItem.unitsPerStrip ?? looseItem.unitsMultiplier,
+        category: looseItem.category,
+      },
+      looseItem.unitType
+    ),
+    "Loose"
+  );
+
+  // 3. syncCartWithMedicines syncs price, discount eligibility, pack multiplier, and STRIP->LOOSE merge
+  const panadol = findMedicine(medicines, "med-panadol-500");
+  let cart: CartItem[] = addLoose.cart;
+  const panadolLoose = addMedicineToCart(cart, panadol, "LOOSE", 12);
+  assert.equal(panadolLoose.ok, true);
+  const panadolStrip = addMedicineToCart(panadolLoose.cart, panadol, "STRIP", 12);
+  assert.equal(panadolStrip.ok, true);
+  cart = panadolStrip.cart;
+
+  const editedMeds = medicines.map((m) => {
+    if (m.id === brufen.id) {
+      return { ...m, unitPrice: 9.5, isDiscountEligible: false };
+    }
+    if (m.id === panadol.id) {
+      return { ...m, unitPrice: 5, unitsPerStrip: 1 };
+    }
+    return m;
+  });
+
+  const synced = syncCartWithMedicines(cart, editedMeds, 12);
+  assert.equal(synced.length, 2);
+  const syncedBrufen = synced.find((c) => c.medicineId === brufen.id);
+  assert.equal(syncedBrufen?.unitPrice, 9.5);
+  assert.equal(syncedBrufen?.lineUnitPrice, 9.5);
+  assert.equal(syncedBrufen?.isDiscountEligible, false);
+  assert.equal(syncedBrufen?.discountPercent, 0);
+
+  const syncedPanadol = synced.find((c) => c.medicineId === panadol.id);
+  assert.equal(syncedPanadol?.unitType, "LOOSE");
+  assert.equal(syncedPanadol?.packQuantity, 11);
+  assert.equal(syncedPanadol?.baseUnitsCount, 11);
+  assert.equal(syncedPanadol?.lineUnitPrice, 5);
+
+  // 4. Same-millisecond upsertMedicineInList generates unique IDs
+  const fixedDate = new Date("2026-11-22T12:00:00.000Z");
+  const once = upsertMedicineInList(
+    medicines,
+    {
+      name: "Same Item",
+      genericName: "Generic",
+      category: "Tablet",
+      unitsPerStrip: 10,
+      stripsPerBox: 10,
+      unitPrice: 10,
+      isDiscountEligible: true,
+      stockQuantity: 10,
+      minStockThreshold: 5,
+    },
+    undefined,
+    fixedDate
+  );
+  const twice = upsertMedicineInList(
+    once,
+    {
+      name: "Same Item",
+      genericName: "Generic",
+      category: "Tablet",
+      unitsPerStrip: 10,
+      stripsPerBox: 10,
+      unitPrice: 10,
+      isDiscountEligible: true,
+      stockQuantity: 10,
+      minStockThreshold: 5,
+    },
+    undefined,
+    fixedDate
+  );
+  assert.notEqual(twice[0]?.id, twice[1]?.id);
+
+  // 5. sanitizePosSnapshot deduplicates medicines and rejects empty-items sales
+  const dupSnap = sanitizePosSnapshot({
+    version: POS_SCHEMA_VERSION,
+    medicines: [brufen, { ...brufen, name: "Duplicate" }],
+    sales: [
+      {
+        id: "empty-sale",
+        invoiceNumber: "INV-2026-9999",
+        items: [],
+        subtotal: 0,
+        discountAmount: 0,
+        totalAmount: 0,
+        paymentMethod: "Cash",
+        discountLabel: "Standard",
+        createdAt: "2026-11-22T12:00:00.000Z",
+      },
+    ],
+    updatedAt: "2026-11-22T12:00:00.000Z",
+  });
+  assert.ok(dupSnap);
+  assert.equal(dupSnap.medicines.length, 1);
+  assert.equal(dupSnap.sales.length, 0);
 });

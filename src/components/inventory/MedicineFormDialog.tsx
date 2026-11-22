@@ -30,6 +30,13 @@ function defaultDiscountEligibleForCategory(category: MedicineCategory): boolean
   return category !== "Injection" && category !== "Surgical";
 }
 
+function strictParseNumber(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 interface InnerFormProps {
   medicine: Medicine | null;
   titleId: string;
@@ -78,18 +85,31 @@ function MedicineFormBody({
   );
   const [formError, setFormError] = useState<string | null>(null);
 
-  const parsedUnitsPerStrip = Math.max(
-    1,
-    Number.parseInt(unitsPerStripStr, 10) || 1
-  );
-  const parsedStripsPerBox = Math.max(
-    1,
-    Number.parseInt(stripsPerBoxStr, 10) || 1
-  );
-  const parsedUnitPrice = Number.parseFloat(unitPriceStr) || 0;
-  const parsedStockQty = Math.max(0, Number.parseInt(stockQtyStr, 10) || 0);
+  const rawUnitsPerStrip = strictParseNumber(unitsPerStripStr);
+  const parsedUnitsPerStrip =
+    rawUnitsPerStrip !== null &&
+    Number.isInteger(rawUnitsPerStrip) &&
+    rawUnitsPerStrip >= 1
+      ? rawUnitsPerStrip
+      : 1;
+  const rawStripsPerBox = strictParseNumber(stripsPerBoxStr);
+  const parsedStripsPerBox =
+    rawStripsPerBox !== null &&
+    Number.isInteger(rawStripsPerBox) &&
+    rawStripsPerBox >= 1
+      ? rawStripsPerBox
+      : 1;
+  const rawUnitPrice = strictParseNumber(unitPriceStr);
+  const parsedUnitPrice =
+    rawUnitPrice !== null && rawUnitPrice > 0 ? rawUnitPrice : 0;
+  const rawStockQty = strictParseNumber(stockQtyStr);
+  const parsedStockQty =
+    rawStockQty !== null && Number.isInteger(rawStockQty) && rawStockQty >= 0
+      ? rawStockQty
+      : 0;
 
   const handleCategoryChange = (nextCategory: MedicineCategory) => {
+    setFormError(null);
     setCategory(nextCategory);
     if (!discountManuallyTouched) {
       setIsDiscountEligible(defaultDiscountEligibleForCategory(nextCategory));
@@ -111,46 +131,44 @@ function MedicineFormBody({
   };
 
   const handleUnitsPerStripChange = (raw: string) => {
+    setFormError(null);
     setUnitsPerStripStr(raw);
-    const nextUnits = Number.parseInt(raw, 10);
+    const nextUnits = strictParseNumber(raw);
     if (
-      Number.isFinite(nextUnits) &&
+      nextUnits !== null &&
+      Number.isInteger(nextUnits) &&
       nextUnits > 1 &&
       parsedUnitPrice > 0
     ) {
       setStripPriceStr(String(roundCurrency(parsedUnitPrice * nextUnits)));
-    } else if (!Number.isFinite(nextUnits) || nextUnits <= 1) {
+    } else if (
+      nextUnits === null ||
+      !Number.isInteger(nextUnits) ||
+      nextUnits <= 1
+    ) {
       setStripPriceStr("");
     }
   };
 
   const handleBasePriceChange = (raw: string) => {
+    setFormError(null);
     setUnitPriceStr(raw);
-    const nextBase = Number.parseFloat(raw);
-    if (
-      Number.isFinite(nextBase) &&
-      nextBase > 0 &&
-      parsedUnitsPerStrip > 1
-    ) {
-      setStripPriceStr(
-        String(roundCurrency(nextBase * parsedUnitsPerStrip))
-      );
-    } else if (raw.trim() === "") {
+    const nextBase = strictParseNumber(raw);
+    if (nextBase !== null && nextBase > 0 && parsedUnitsPerStrip > 1) {
+      setStripPriceStr(String(roundCurrency(nextBase * parsedUnitsPerStrip)));
+    } else if (raw.trim() === "" || nextBase === null || nextBase <= 0) {
       setStripPriceStr("");
     }
   };
 
   const handleStripPriceChange = (raw: string) => {
+    setFormError(null);
     setStripPriceStr(raw);
-    const nextStrip = Number.parseFloat(raw);
-    if (
-      Number.isFinite(nextStrip) &&
-      nextStrip > 0 &&
-      parsedUnitsPerStrip > 1
-    ) {
-      setUnitPriceStr(
-        String(roundCurrency(nextStrip / parsedUnitsPerStrip))
-      );
+    const nextStrip = strictParseNumber(raw);
+    if (nextStrip !== null && nextStrip > 0 && parsedUnitsPerStrip > 1) {
+      setUnitPriceStr(String(roundCurrency(nextStrip / parsedUnitsPerStrip)));
+    } else if (raw.trim() === "") {
+      setUnitPriceStr("");
     }
   };
 
@@ -158,11 +176,11 @@ function MedicineFormBody({
     event.preventDefault();
     const cleanName = name.trim();
     const cleanGeneric = genericName.trim();
-    const unitsPerStrip = Number.parseInt(unitsPerStripStr, 10);
-    const stripsPerBox = Number.parseInt(stripsPerBoxStr, 10);
-    const unitPrice = Number.parseFloat(unitPriceStr);
-    const stockQuantity = Number.parseInt(stockQtyStr, 10);
-    const minStockThreshold = Number.parseInt(minThresholdStr, 10);
+    const unitsPerStrip = strictParseNumber(unitsPerStripStr);
+    const stripsPerBox = strictParseNumber(stripsPerBoxStr);
+    const unitPrice = strictParseNumber(unitPriceStr);
+    const stockQuantity = strictParseNumber(stockQtyStr);
+    const minStockThreshold = strictParseNumber(minThresholdStr);
 
     if (!cleanName) {
       setFormError("Brand name is required.");
@@ -172,24 +190,52 @@ function MedicineFormBody({
       setFormError("Generic name is required.");
       return;
     }
-    if (!Number.isInteger(unitsPerStrip) || unitsPerStrip < 1) {
-      setFormError("Units per Patta / Strip must be at least 1.");
+    if (
+      unitsPerStrip === null ||
+      !Number.isInteger(unitsPerStrip) ||
+      unitsPerStrip < 1 ||
+      unitsPerStrip > 10_000
+    ) {
+      setFormError(
+        "Units per Patta / Strip must be a whole number (1 to 10,000)."
+      );
       return;
     }
-    if (!Number.isInteger(stripsPerBox) || stripsPerBox < 1) {
-      setFormError("Patta per Dabbi / Box must be at least 1.");
+    if (
+      stripsPerBox === null ||
+      !Number.isInteger(stripsPerBox) ||
+      stripsPerBox < 1 ||
+      stripsPerBox > 10_000
+    ) {
+      setFormError(
+        "Patta per Dabbi / Box must be a whole number (1 to 10,000)."
+      );
       return;
     }
-    if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
-      setFormError("Base unit price must be greater than Rs. 0.");
+    if (unitPrice === null || unitPrice <= 0 || unitPrice > 1_000_000) {
+      setFormError(
+        "Base unit price must be between Rs. 0.01 and Rs. 1,000,000."
+      );
       return;
     }
-    if (!Number.isInteger(stockQuantity) || stockQuantity < 0) {
+    if (
+      stockQuantity === null ||
+      !Number.isInteger(stockQuantity) ||
+      stockQuantity < 0 ||
+      stockQuantity > 1_000_000
+    ) {
       setFormError("Stock quantity must be a whole number (0 or more).");
       return;
     }
-    if (!Number.isInteger(minStockThreshold) || minStockThreshold < 0) {
-      setFormError("Minimum stock threshold must be 0 or more.");
+    if (
+      minStockThreshold === null ||
+      !Number.isInteger(minStockThreshold) ||
+      minStockThreshold < 0 ||
+      minStockThreshold > 1_000_000
+    ) {
+      setFormError(
+        "Minimum stock threshold must be a whole number (0 or more)."
+      );
       return;
     }
 
@@ -211,6 +257,7 @@ function MedicineFormBody({
 
   return (
     <form
+      noValidate
       onSubmit={handleSubmit}
       className="glass-panel flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-[var(--radius-xl)]"
     >
@@ -258,7 +305,10 @@ function MedicineFormBody({
               type="text"
               required
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+                setFormError(null);
+              }}
               placeholder="e.g. Brufen 400mg"
               className="min-h-[44px] rounded-xl border border-slate-900/12 bg-white/90 px-3.5 text-[15px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-sky)] focus:bg-white focus:outline-none"
             />
@@ -276,7 +326,10 @@ function MedicineFormBody({
               type="text"
               required
               value={genericName}
-              onChange={(e) => setGenericName(e.target.value)}
+              onChange={(e) => {
+                setGenericName(e.target.value);
+                setFormError(null);
+              }}
               placeholder="e.g. Ibuprofen"
               className="min-h-[44px] rounded-xl border border-slate-900/12 bg-white/90 px-3.5 text-[15px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-sky)] focus:bg-white focus:outline-none"
             />
@@ -341,7 +394,10 @@ function MedicineFormBody({
               step={1}
               required
               value={stripsPerBoxStr}
-              onChange={(e) => setStripsPerBoxStr(e.target.value)}
+              onChange={(e) => {
+                setStripsPerBoxStr(e.target.value);
+                setFormError(null);
+              }}
               className="min-h-[44px] rounded-xl border border-slate-900/12 bg-white/90 px-3.5 tabular-nums text-[15px] font-semibold text-[var(--text-primary)] focus:border-[var(--accent-sky)] focus:bg-white focus:outline-none"
             />
           </div>
@@ -433,7 +489,10 @@ function MedicineFormBody({
               step={1}
               required
               value={stockQtyStr}
-              onChange={(e) => setStockQtyStr(e.target.value)}
+              onChange={(e) => {
+                setStockQtyStr(e.target.value);
+                setFormError(null);
+              }}
               className="min-h-[44px] rounded-xl border border-slate-900/12 bg-white/90 px-3.5 tabular-nums text-[15px] font-semibold text-[var(--text-primary)] focus:border-[var(--accent-sky)] focus:bg-white focus:outline-none"
             />
             <span className="tabular-nums text-[12px] font-medium text-[var(--text-secondary)]">
@@ -459,7 +518,10 @@ function MedicineFormBody({
               step={1}
               required
               value={minThresholdStr}
-              onChange={(e) => setMinThresholdStr(e.target.value)}
+              onChange={(e) => {
+                setMinThresholdStr(e.target.value);
+                setFormError(null);
+              }}
               className="min-h-[44px] rounded-xl border border-slate-900/12 bg-white/90 px-3.5 tabular-nums text-[15px] font-semibold text-[var(--text-primary)] focus:border-[var(--accent-sky)] focus:bg-white focus:outline-none"
             />
           </div>

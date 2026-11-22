@@ -89,7 +89,7 @@ export function ThermalReceiptDialog({
       onClose={handleNativeClose}
       className="medpulse-dialog w-full max-w-[440px]"
     >
-      <div className="glass-panel flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-[var(--radius-xl)]">
+      <div className="thermal-dialog-frame glass-panel flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-[var(--radius-xl)]">
         {/* Modal Header (Hidden on 80mm thermal print) */}
         <div className="no-print flex items-center justify-between gap-3 border-b border-slate-900/8 px-5 py-4">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -123,7 +123,7 @@ export function ThermalReceiptDialog({
 
         {/* Scrollable 80mm Receipt Slip Surface */}
         {sale ? (
-          <div className="overflow-y-auto bg-slate-100/50 p-4 sm:p-5">
+          <div className="thermal-dialog-scroll overflow-y-auto bg-slate-100/50 p-4 sm:p-5">
             <div
               id="thermal-receipt-print"
               className="mx-auto w-full max-w-[310px] rounded-xl border border-slate-900/10 bg-white p-4 text-slate-950 shadow-sm"

@@ -49,7 +49,9 @@ export interface MedicineUpsertInput {
 
 export function roundCurrency(value: number): number {
   if (!Number.isFinite(value)) return 0;
-  return Math.round((value + Number.EPSILON) * 100) / 100;
+  const scaled = value * 100;
+  const rounded = Math.round(scaled + Math.sign(scaled) * 1e-9) / 100;
+  return rounded === 0 ? 0 : rounded;
 }
 
 export function clampDiscountPercent(value: number): number {
@@ -59,11 +61,13 @@ export function clampDiscountPercent(value: number): number {
 
 export function formatRs(amount: number): string {
   const rounded = roundCurrency(amount);
-  const hasDecimals = Math.abs(rounded - Math.round(rounded)) >= 0.005;
+  const safeRounded = rounded === 0 ? 0 : rounded;
+  const hasDecimals = Math.abs(safeRounded - Math.round(safeRounded)) >= 0.005;
+  const intRounded = Math.round(safeRounded) === 0 ? 0 : Math.round(safeRounded);
   return `Rs. ${new Intl.NumberFormat("en-PK", {
     minimumFractionDigits: hasDecimals ? 2 : 0,
     maximumFractionDigits: hasDecimals ? 2 : 0,
-  }).format(hasDecimals ? rounded : Math.round(rounded))}`;
+  }).format(hasDecimals ? safeRounded : intRounded)}`;
 }
 
 export function getUnitMultiplier(
@@ -304,6 +308,7 @@ export function addMedicineToCart(
   const lineId = `line-${medicine.id}-${safeUnitType.toLowerCase()}`;
   const existing = cart.find((item) => item.lineId === lineId);
   const lineUnitPrice = roundCurrency(medicine.unitPrice * unitsMultiplier);
+  const safeUnitsPerStrip = Math.max(1, Math.trunc(medicine.unitsPerStrip));
 
   if (existing) {
     const nextCart = cart.map((item) => {
@@ -311,10 +316,16 @@ export function addMedicineToCart(
       const nextPack = item.packQuantity + 1;
       return {
         ...item,
+        medicineName: medicine.name,
+        genericName: medicine.genericName,
+        category: medicine.category,
+        unitsPerStrip: safeUnitsPerStrip,
+        unitsMultiplier,
         packQuantity: nextPack,
-        baseUnitsCount: nextPack * item.unitsMultiplier,
+        baseUnitsCount: nextPack * unitsMultiplier,
         unitPrice: medicine.unitPrice,
         lineUnitPrice,
+        isDiscountEligible: medicine.isDiscountEligible,
       };
     });
     return { ok: true, cart: nextCart };
@@ -333,12 +344,88 @@ export function addMedicineToCart(
     baseUnitsCount: unitsMultiplier,
     unitPrice: medicine.unitPrice,
     lineUnitPrice,
+    unitsPerStrip: safeUnitsPerStrip,
     isDiscountEligible: medicine.isDiscountEligible,
     discountPercent: medicine.isDiscountEligible ? safeRate : 0,
     manualDiscountOverride: false,
   };
 
   return { ok: true, cart: [...cart, newLine] };
+}
+
+export function syncCartWithMedicines(
+  cart: readonly CartItem[],
+  medicines: readonly Medicine[],
+  activeDiscountRate: number
+): CartItem[] {
+  if (cart.length === 0) return [];
+
+  const medicineById = new Map<string, Medicine>();
+  for (const med of medicines) {
+    medicineById.set(med.id, med);
+  }
+
+  const safeRate = clampDiscountPercent(activeDiscountRate);
+  const synced: CartItem[] = [];
+  const lineIndexById = new Map<string, number>();
+
+  for (const line of cart) {
+    const med = medicineById.get(line.medicineId);
+    if (!med || !med.isActive) {
+      synced.push(line);
+      continue;
+    }
+
+    const availableUnits = getAvailableUnits(med);
+    const unitRemainsAvailable = availableUnits.includes(line.unitType);
+    const nextUnitType: SoldUnitType = unitRemainsAvailable
+      ? line.unitType
+      : "LOOSE";
+    const nextMultiplier = getUnitMultiplier(med, nextUnitType);
+    const nextPackQuantity = unitRemainsAvailable
+      ? line.packQuantity
+      : Math.max(1, line.baseUnitsCount);
+    const nextLineId = `line-${med.id}-${nextUnitType.toLowerCase()}`;
+    const nextLineUnitPrice = roundCurrency(med.unitPrice * nextMultiplier);
+    const safeUnitsPerStrip = Math.max(1, Math.trunc(med.unitsPerStrip));
+    const nextDiscountPercent = line.manualDiscountOverride
+      ? clampDiscountPercent(line.discountPercent)
+      : med.isDiscountEligible
+        ? safeRate
+        : 0;
+
+    const existingIdx = lineIndexById.get(nextLineId);
+    if (existingIdx !== undefined) {
+      const target = synced[existingIdx];
+      const mergedPackQty = target.packQuantity + nextPackQuantity;
+      synced[existingIdx] = {
+        ...target,
+        packQuantity: mergedPackQty,
+        baseUnitsCount: mergedPackQty * nextMultiplier,
+      };
+      continue;
+    }
+
+    lineIndexById.set(nextLineId, synced.length);
+    synced.push({
+      ...line,
+      lineId: nextLineId,
+      medicineName: med.name,
+      genericName: med.genericName,
+      category: med.category,
+      unitType: nextUnitType,
+      packQuantity: nextPackQuantity,
+      unitsMultiplier: nextMultiplier,
+      baseUnitsCount: nextPackQuantity * nextMultiplier,
+      unitPrice: med.unitPrice,
+      lineUnitPrice: nextLineUnitPrice,
+      unitsPerStrip: safeUnitsPerStrip,
+      isDiscountEligible: med.isDiscountEligible,
+      discountPercent: nextDiscountPercent,
+    });
+  }
+
+  return synced;
 }
 
 export function updateCartLineQuantity(
@@ -475,6 +562,12 @@ export function passBillAtomic(
         error: `Invalid quantity for ${line.medicineName}.`,
       };
     }
+    if (!Number.isFinite(line.lineUnitPrice) || line.lineUnitPrice < 0) {
+      return {
+        ok: false,
+        error: `Invalid unit price for ${line.medicineName}.`,
+      };
+    }
     const expectedBase = line.packQuantity * line.unitsMultiplier;
     if (!Number.isInteger(expectedBase) || expectedBase <= 0) {
       return {
@@ -596,16 +689,32 @@ export function upsertMedicineInList(
   now: Date = new Date()
 ): Medicine[] {
   const nowIso = now.toISOString();
+  const safeUnitsPerStrip = Number.isFinite(input.unitsPerStrip)
+    ? Math.max(1, Math.trunc(input.unitsPerStrip))
+    : 1;
+  const safeStripsPerBox = Number.isFinite(input.stripsPerBox)
+    ? Math.max(1, Math.trunc(input.stripsPerBox))
+    : 1;
+  const safeUnitPrice = Number.isFinite(input.unitPrice)
+    ? roundCurrency(Math.max(0.01, input.unitPrice))
+    : 0.01;
+  const safeStockQty = Number.isFinite(input.stockQuantity)
+    ? Math.max(0, Math.trunc(input.stockQuantity))
+    : 0;
+  const safeMinThreshold = Number.isFinite(input.minStockThreshold)
+    ? Math.max(0, Math.trunc(input.minStockThreshold))
+    : 0;
+
   const sanitized: Omit<Medicine, "id" | "isActive" | "updatedAt"> = {
     name: input.name.trim(),
     genericName: input.genericName.trim(),
     category: input.category,
-    unitsPerStrip: Math.max(1, Math.trunc(input.unitsPerStrip)),
-    stripsPerBox: Math.max(1, Math.trunc(input.stripsPerBox)),
-    unitPrice: roundCurrency(Math.max(0.01, input.unitPrice)),
+    unitsPerStrip: safeUnitsPerStrip,
+    stripsPerBox: safeStripsPerBox,
+    unitPrice: safeUnitPrice,
     isDiscountEligible: Boolean(input.isDiscountEligible),
-    stockQuantity: Math.max(0, Math.trunc(input.stockQuantity)),
-    minStockThreshold: Math.max(0, Math.trunc(input.minStockThreshold)),
+    stockQuantity: safeStockQty,
+    minStockThreshold: safeMinThreshold,
   };
 
   if (existingId) {
@@ -627,7 +736,13 @@ export function upsertMedicineInList(
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
     .slice(0, 28);
-  const newId = `med-${slug || "item"}-${now.getTime().toString(36)}`;
+  const baseId = `med-${slug || "item"}-${now.getTime().toString(36)}`;
+  let newId = baseId;
+  let suffix = 1;
+  while (medicines.some((med) => med.id === newId)) {
+    newId = `${baseId}-${suffix}`;
+    suffix += 1;
+  }
 
   const created: Medicine = {
     id: newId,

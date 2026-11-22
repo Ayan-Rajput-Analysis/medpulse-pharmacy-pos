@@ -183,7 +183,7 @@ export function BillsHistoryWorkspace({
               type="button"
               onClick={() => setSearchQuery("")}
               aria-label="Clear bill search"
-              className="absolute right-2 flex h-10 w-10 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-slate-900/5 hover:text-[var(--text-primary)]"
+              className="absolute right-1.5 flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-slate-900/5 hover:text-[var(--text-primary)]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>

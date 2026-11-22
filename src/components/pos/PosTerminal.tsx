@@ -35,6 +35,7 @@ import {
   getUnitShortSubtitle,
   passBillAtomic,
   setCartLineDiscount,
+  syncCartWithMedicines,
   updateCartLineQuantity,
   type PassBillResult,
 } from "@/lib/pos-engine";
@@ -48,6 +49,7 @@ import type {
 } from "@/types/pos";
 
 export interface PosTerminalProps {
+  isActive?: boolean;
   medicines: Medicine[];
   nextInvoiceNumber: string;
   onPassBill: (payload: {
@@ -84,12 +86,19 @@ const PAYMENT_METHODS: Array<{
   { id: "JazzCash / EasyPaisa", label: "JazzCash / EasyPaisa", icon: Smartphone },
 ];
 
+function strictParseNumber(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 function computePresetRate(preset: DiscountPreset, customValue: string): number {
   if (preset === "0") return 0;
   if (preset === "10") return 10;
   if (preset === "12") return 12;
-  const parsed = Number.parseFloat(customValue);
-  if (Number.isNaN(parsed)) return 0;
+  const parsed = strictParseNumber(customValue);
+  if (parsed === null) return 0;
   return clampDiscountPercent(parsed);
 }
 
@@ -109,6 +118,7 @@ function buildDiscountLabel(
 }
 
 export function PosTerminal({
+  isActive = true,
   medicines,
   nextInvoiceNumber,
   onPassBill,
@@ -130,6 +140,9 @@ export function PosTerminal({
     string | null
   >(null);
   const [editingDiscountValue, setEditingDiscountValue] = useState<string>("");
+  const [editingDiscountError, setEditingDiscountError] = useState<
+    string | null
+  >(null);
 
   const [stockNotice, setStockNotice] = useState<string | null>(null);
   const [billError, setBillError] = useState<string | null>(null);
@@ -139,11 +152,39 @@ export function PosTerminal({
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const cardElementRefs = useRef<Map<string, HTMLElement>>(new Map());
+  const isSubmittingBillRef = useRef(false);
 
   const activeDiscountRate = useMemo(
     () => computePresetRate(discountPreset, customDiscount),
     [discountPreset, customDiscount]
   );
+
+  const customDiscountValidationNotice = useMemo(() => {
+    if (discountPreset !== "custom") return null;
+    const trimmed = customDiscount.trim();
+    if (!trimmed) {
+      return "Empty custom rate applies 0% discount.";
+    }
+    const parsed = strictParseNumber(trimmed);
+    if (parsed === null) {
+      return "Enter a valid percentage between 0 and 100.";
+    }
+    if (parsed < 0 || parsed > 100) {
+      return `Discount clamped to ${clampDiscountPercent(parsed)}% (valid range: 0%–100%).`;
+    }
+    return null;
+  }, [customDiscount, discountPreset]);
+
+  const syncedCart = useMemo(
+    () => syncCartWithMedicines(cart, medicines, activeDiscountRate),
+    [cart, medicines, activeDiscountRate]
+  );
+
+  useEffect(() => {
+    if (cart.length === 0) {
+      isSubmittingBillRef.current = false;
+    }
+  }, [cart.length]);
 
   const medicineById = useMemo(() => {
     const map = new Map<string, Medicine>();
@@ -155,14 +196,14 @@ export function PosTerminal({
 
   const reservedByMedicineId = useMemo(() => {
     const map = new Map<string, number>();
-    for (const line of cart) {
+    for (const line of syncedCart) {
       map.set(
         line.medicineId,
         (map.get(line.medicineId) ?? 0) + line.baseUnitsCount
       );
     }
     return map;
-  }, [cart]);
+  }, [syncedCart]);
 
   const filteredMedicines = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -185,10 +226,21 @@ export function PosTerminal({
       ? -1
       : Math.min(highlightedIndex, filteredMedicines.length - 1);
 
-  const totals = useMemo(() => calculateCartTotals(cart), [cart]);
+  const totals = useMemo(() => calculateCartTotals(syncedCart), [syncedCart]);
+
+  const removedCartLineIds = useMemo(() => {
+    const ids: string[] = [];
+    for (const line of syncedCart) {
+      const med = medicineById.get(line.medicineId);
+      if (!med || !med.isActive) {
+        ids.push(line.lineId);
+      }
+    }
+    return ids;
+  }, [syncedCart, medicineById]);
 
   const hasOverLimitLine = useMemo(() => {
-    for (const line of cart) {
+    for (const line of syncedCart) {
       const med = medicineById.get(line.medicineId);
       if (!med || !med.isActive) return true;
       const totalRequestedForMed =
@@ -196,7 +248,7 @@ export function PosTerminal({
       if (totalRequestedForMed > med.stockQuantity) return true;
     }
     return false;
-  }, [cart, medicineById, reservedByMedicineId]);
+  }, [syncedCart, medicineById, reservedByMedicineId]);
 
   const getEffectiveSelectedUnit = (
     medicine: Medicine,
@@ -219,7 +271,7 @@ export function PosTerminal({
     const chosenUnit = getEffectiveSelectedUnit(medicine, remainingAvailable);
 
     const result = addMedicineToCart(
-      cart,
+      syncedCart,
       medicine,
       chosenUnit,
       activeDiscountRate
@@ -238,9 +290,9 @@ export function PosTerminal({
   };
 
   const handleUpdateQty = (lineId: string, delta: number) => {
-    const line = cart.find((item) => item.lineId === lineId);
+    const line = syncedCart.find((item) => item.lineId === lineId);
     const medicine = line ? medicineById.get(line.medicineId) : undefined;
-    const result = updateCartLineQuantity(cart, medicine, lineId, delta);
+    const result = updateCartLineQuantity(syncedCart, medicine, lineId, delta);
 
     if (!result.ok) {
       setStockNotice(result.error);
@@ -253,15 +305,36 @@ export function PosTerminal({
       !result.cart.some((item) => item.lineId === lineId)
     ) {
       setEditingDiscountLineId(null);
+      setEditingDiscountError(null);
     }
     setStockNotice(null);
     setBillError(null);
   };
 
   const handleRemoveLine = (lineId: string) => {
-    setCart((prev) => prev.filter((item) => item.lineId !== lineId));
+    setCart((prev) =>
+      syncCartWithMedicines(prev, medicines, activeDiscountRate).filter(
+        (item) => item.lineId !== lineId
+      )
+    );
     if (editingDiscountLineId === lineId) {
       setEditingDiscountLineId(null);
+      setEditingDiscountError(null);
+    }
+    setStockNotice(null);
+    setBillError(null);
+  };
+
+  const handleRemoveUnavailableLines = () => {
+    const removedSet = new Set(removedCartLineIds);
+    setCart((prev) =>
+      syncCartWithMedicines(prev, medicines, activeDiscountRate).filter(
+        (item) => !removedSet.has(item.lineId)
+      )
+    );
+    if (editingDiscountLineId && removedSet.has(editingDiscountLineId)) {
+      setEditingDiscountLineId(null);
+      setEditingDiscountError(null);
     }
     setStockNotice(null);
     setBillError(null);
@@ -270,16 +343,27 @@ export function PosTerminal({
   const handlePresetChange = (preset: DiscountPreset) => {
     setDiscountPreset(preset);
     const nextRate = computePresetRate(preset, customDiscount);
-    setCart((prev) => applyDiscountPresetToCart(prev, nextRate));
+    setCart((prev) =>
+      applyDiscountPresetToCart(
+        syncCartWithMedicines(prev, medicines, activeDiscountRate),
+        nextRate
+      )
+    );
   };
 
   const handleCustomDiscountChange = (nextValue: string) => {
     setCustomDiscount(nextValue);
     const nextRate = computePresetRate("custom", nextValue);
-    setCart((prev) => applyDiscountPresetToCart(prev, nextRate));
+    setCart((prev) =>
+      applyDiscountPresetToCart(
+        syncCartWithMedicines(prev, medicines, activeDiscountRate),
+        nextRate
+      )
+    );
   };
 
   const handleStartRowDiscountEdit = (line: CartItem) => {
+    setEditingDiscountError(null);
     if (editingDiscountLineId === line.lineId) {
       setEditingDiscountLineId(null);
       return;
@@ -289,55 +373,78 @@ export function PosTerminal({
   };
 
   const handleApplyRowDiscount = (lineId: string) => {
-    const parsed = Number.parseFloat(editingDiscountValue);
-    const nextRate = Number.isNaN(parsed) ? 0 : clampDiscountPercent(parsed);
+    const parsed = strictParseNumber(editingDiscountValue);
+    if (parsed === null || parsed < 0 || parsed > 100) {
+      setEditingDiscountError("Enter a discount between 0% and 100%.");
+      return;
+    }
+    const nextRate = clampDiscountPercent(parsed);
     setCart((prev) =>
-      setCartLineDiscount(prev, lineId, nextRate, true, activeDiscountRate)
+      setCartLineDiscount(
+        syncCartWithMedicines(prev, medicines, activeDiscountRate),
+        lineId,
+        nextRate,
+        true,
+        activeDiscountRate
+      )
     );
     setEditingDiscountLineId(null);
+    setEditingDiscountError(null);
   };
 
   const handleResetRowDiscount = (lineId: string) => {
     setCart((prev) =>
-      setCartLineDiscount(prev, lineId, 0, false, activeDiscountRate)
+      setCartLineDiscount(
+        syncCartWithMedicines(prev, medicines, activeDiscountRate),
+        lineId,
+        0,
+        false,
+        activeDiscountRate
+      )
     );
     setEditingDiscountLineId(null);
+    setEditingDiscountError(null);
   };
 
   const handlePassBill = () => {
-    if (cart.length === 0) return;
+    if (isSubmittingBillRef.current || syncedCart.length === 0) return;
+    isSubmittingBillRef.current = true;
+
     const discountLabel = buildDiscountLabel(
       discountPreset,
       activeDiscountRate,
-      cart
+      syncedCart
     );
 
     // Pre-check with pure passBillAtomic semantics before delegating commit
     const preflight = passBillAtomic(
       medicines,
-      cart,
+      syncedCart,
       paymentMethod,
       discountLabel,
       nextInvoiceNumber
     );
     if (!preflight.ok) {
+      isSubmittingBillRef.current = false;
       setBillError(preflight.error);
       return;
     }
 
     const result = onPassBill({
-      cart,
+      cart: syncedCart,
       paymentMethod,
       discountLabel,
     });
 
     if (!result.ok) {
+      isSubmittingBillRef.current = false;
       setBillError(result.error);
       return;
     }
 
     setCart([]);
     setEditingDiscountLineId(null);
+    setEditingDiscountError(null);
     setStockNotice(null);
     setBillError(null);
     setBillSuccessBanner(
@@ -347,18 +454,20 @@ export function PosTerminal({
 
   // Latest-action ref for clean global keyboard shortcuts without listener churn
   const keyboardHandlersRef = useRef({
+    isActive,
     filteredMedicines,
     safeHighlightedIndex,
-    cartLength: cart.length,
+    cartLength: syncedCart.length,
     handlePassBill,
     handleAddToCart,
   });
 
   useEffect(() => {
     keyboardHandlersRef.current = {
+      isActive,
       filteredMedicines,
       safeHighlightedIndex,
-      cartLength: cart.length,
+      cartLength: syncedCart.length,
       handlePassBill,
       handleAddToCart,
     };
@@ -366,6 +475,9 @@ export function PosTerminal({
 
   useEffect(() => {
     const handleGlobalKeyDown = (event: KeyboardEvent) => {
+      if (!keyboardHandlersRef.current.isActive) {
+        return;
+      }
       if (document.querySelector("dialog[open]")) {
         return;
       }
@@ -501,8 +613,16 @@ export function PosTerminal({
                 }}
                 onKeyDown={handleSearchKeyDown}
                 aria-label="Search medicines by brand or generic name"
-                placeholder="Search medicine or generic name..."
-                className="min-h-[48px] w-full rounded-xl border border-slate-900/10 bg-white/85 pl-12 pr-24 text-[15px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] shadow-xs transition-colors focus:border-[var(--accent-sky)] focus:bg-white focus:outline-none"
+                aria-activedescendant={
+                  safeHighlightedIndex >= 0 &&
+                  filteredMedicines[safeHighlightedIndex]
+                    ? `medicine-card-${filteredMedicines[safeHighlightedIndex].id}`
+                    : undefined
+                }
+                placeholder="Search medicine or generic..."
+                className={`min-h-[48px] w-full rounded-xl border border-slate-900/10 bg-white/85 pl-12 text-[15px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] shadow-xs transition-colors focus:border-[var(--accent-sky)] focus:bg-white focus:outline-none ${
+                  searchQuery ? "pr-12" : "pr-4 sm:pr-24"
+                }`}
               />
               {searchQuery ? (
                 <button
@@ -513,7 +633,7 @@ export function PosTerminal({
                     searchInputRef.current?.focus();
                   }}
                   aria-label="Clear search"
-                  className="absolute right-2 flex h-10 w-10 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-slate-900/5 hover:text-[var(--text-primary)]"
+                  className="absolute right-1.5 flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-slate-900/5 hover:text-[var(--text-primary)]"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -577,7 +697,7 @@ export function PosTerminal({
                 type="button"
                 onClick={() => setStockNotice(null)}
                 aria-label="Dismiss stock notice"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-black/5"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg hover:bg-black/5"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -635,6 +755,7 @@ export function PosTerminal({
                 return (
                   <div
                     key={medicine.id}
+                    id={`medicine-card-${medicine.id}`}
                     ref={(el: HTMLDivElement | null) => {
                       if (el) {
                         cardElementRefs.current.set(medicine.id, el);
@@ -642,6 +763,7 @@ export function PosTerminal({
                         cardElementRefs.current.delete(medicine.id);
                       }
                     }}
+                    onFocusCapture={() => setHighlightedIndex(index)}
                     className="flex"
                   >
                     <GlassSurface
@@ -809,7 +931,7 @@ export function PosTerminal({
           variant="panel"
           as="aside"
           aria-label="Current bill drawer"
-          className="flex flex-col gap-5 p-5 sm:p-6 lg:sticky lg:top-24"
+          className="flex min-w-0 flex-col gap-5 p-5 sm:p-6 lg:sticky lg:top-24"
         >
           {/* Drawer Header */}
           <div className="flex items-center justify-between gap-3 border-b border-slate-900/8 pb-4">
@@ -819,7 +941,8 @@ export function PosTerminal({
                   Current Bill
                 </h2>
                 <span className="rounded-full bg-[var(--accent-emerald-soft)] px-2.5 py-0.5 tabular-nums text-[12px] font-bold text-[var(--accent-emerald-text)]">
-                  {cart.length} {cart.length === 1 ? "item" : "items"}
+                  {syncedCart.length}{" "}
+                  {syncedCart.length === 1 ? "item" : "items"}
                 </span>
               </div>
               <div className="mt-1 font-mono text-[12px] font-medium text-[var(--text-secondary)]">
@@ -832,10 +955,11 @@ export function PosTerminal({
               onClick={() => {
                 setCart([]);
                 setEditingDiscountLineId(null);
+                setEditingDiscountError(null);
                 setStockNotice(null);
                 setBillError(null);
               }}
-              disabled={cart.length === 0}
+              disabled={syncedCart.length === 0}
               className="glass-pill min-h-[44px] rounded-xl px-3.5 text-[13px] font-semibold text-[var(--text-strong-muted)] transition-colors hover:bg-white hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-45"
             >
               Clear
@@ -843,7 +967,7 @@ export function PosTerminal({
           </div>
 
           {/* Cart Items */}
-          {cart.length === 0 ? (
+          {syncedCart.length === 0 ? (
             <div className="glass-pill flex flex-col items-center justify-center gap-2 rounded-2xl px-4 py-10 text-center">
               <ReceiptText
                 className="h-7 w-7 text-[var(--text-muted)]"
@@ -861,16 +985,18 @@ export function PosTerminal({
               aria-label="Bill line items"
               className="flex max-h-[360px] flex-col gap-3 overflow-y-auto pr-1"
             >
-              {cart.map((item) => {
+              {syncedCart.map((item) => {
                 const lineTotals = calculateLineTotals(item);
                 const med = medicineById.get(item.medicineId);
+                const isRemovedFromCatalog = !med || !med.isActive;
                 const remainingOtherLines = med
-                  ? getRemainingAvailableUnits(med, cart, item.lineId)
+                  ? getRemainingAvailableUnits(med, syncedCart, item.lineId)
                   : 0;
                 const exceedsLiveStock =
-                  !med || !med.isActive || item.baseUnitsCount > remainingOtherLines;
+                  isRemovedFromCatalog ||
+                  item.baseUnitsCount > remainingOtherLines;
                 const canIncrement =
-                  Boolean(med && med.isActive) &&
+                  !isRemovedFromCatalog &&
                   item.baseUnitsCount + item.unitsMultiplier <=
                     remainingOtherLines;
                 const isEditingDiscount = editingDiscountLineId === item.lineId;
@@ -893,7 +1019,10 @@ export function PosTerminal({
                           <span className="rounded-md bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-[var(--text-strong-muted)] ring-1 ring-slate-900/8">
                             {getUnitLabel(
                               {
-                                unitsPerStrip: item.unitsMultiplier,
+                                unitsPerStrip:
+                                  med?.unitsPerStrip ??
+                                  item.unitsPerStrip ??
+                                  item.unitsMultiplier,
                                 category: item.category,
                               },
                               item.unitType
@@ -904,10 +1033,14 @@ export function PosTerminal({
                             {item.baseUnitsCount === 1 ? "unit" : "units"} total
                           </span>
                         </div>
-                        {exceedsLiveStock ? (
+                        {isRemovedFromCatalog ? (
                           <div className="mt-1 text-[12px] font-semibold text-[var(--status-rose-text)]">
-                            Exceeds live stock ({med?.stockQuantity ?? 0} in
-                            stock)
+                            Removed from Live Stock — remove from bill to pass
+                          </div>
+                        ) : exceedsLiveStock ? (
+                          <div className="mt-1 text-[12px] font-semibold text-[var(--status-rose-text)]">
+                            Exceeds live stock ({med.stockQuantity} in stock,{" "}
+                            {remainingOtherLines} available for this line)
                           </div>
                         ) : null}
                       </div>
@@ -919,7 +1052,7 @@ export function PosTerminal({
                         aria-expanded={isEditingDiscount}
                         aria-label={`Override discount for ${item.medicineName}`}
                         title="Click to override row discount %"
-                        className={`inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-full px-2.5 py-1 tabular-nums text-[11px] font-semibold transition-colors ${
+                        className={`inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-full px-3 py-1 tabular-nums text-[11px] font-semibold transition-colors ${
                           item.manualDiscountOverride
                             ? "border border-[var(--accent-sky-border)] bg-[var(--accent-sky-soft)] text-[var(--accent-sky-text)]"
                             : item.discountPercent > 0
@@ -940,62 +1073,80 @@ export function PosTerminal({
 
                     {/* Inline Compact Row Discount Override Editor */}
                     {isEditingDiscount ? (
-                      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--accent-sky-border)] bg-white/90 p-2">
-                        <label
-                          htmlFor={`row-discount-${item.lineId}`}
-                          className="text-[12px] font-semibold text-[var(--text-strong-muted)]"
-                        >
-                          Row %
-                        </label>
-                        <input
-                          id={`row-discount-${item.lineId}`}
-                          type="number"
-                          min={0}
-                          max={100}
-                          step={0.5}
-                          value={editingDiscountValue}
-                          onChange={(e) => setEditingDiscountValue(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              e.preventDefault();
-                              handleApplyRowDiscount(item.lineId);
-                            } else if (e.key === "Escape") {
-                              e.preventDefault();
-                              setEditingDiscountLineId(null);
-                            }
-                          }}
-                          className="h-9 w-20 rounded-lg border border-slate-900/15 bg-white px-2.5 tabular-nums text-[13px] font-semibold text-[var(--text-primary)] focus:border-[var(--accent-sky)] focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleApplyRowDiscount(item.lineId)}
-                          className="inline-flex h-9 items-center gap-1 rounded-lg bg-[var(--accent-emerald)] px-3 text-[12px] font-semibold text-white hover:bg-[var(--accent-emerald-hover)]"
-                        >
-                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Apply</span>
-                        </button>
-                        {item.manualDiscountOverride ? (
+                      <div className="flex flex-col gap-2 rounded-xl border border-[var(--accent-sky-border)] bg-white/90 p-2.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label
+                            htmlFor={`row-discount-${item.lineId}`}
+                            className="text-[12px] font-semibold text-[var(--text-strong-muted)]"
+                          >
+                            Row %
+                          </label>
+                          <input
+                            id={`row-discount-${item.lineId}`}
+                            type="number"
+                            min={0}
+                            max={100}
+                            step={0.5}
+                            value={editingDiscountValue}
+                            aria-invalid={Boolean(editingDiscountError)}
+                            onChange={(e) => {
+                              setEditingDiscountValue(e.target.value);
+                              setEditingDiscountError(null);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                handleApplyRowDiscount(item.lineId);
+                              } else if (e.key === "Escape") {
+                                e.preventDefault();
+                                setEditingDiscountLineId(null);
+                                setEditingDiscountError(null);
+                              }
+                            }}
+                            className="min-h-[44px] w-20 rounded-lg border border-slate-900/15 bg-white px-2.5 tabular-nums text-[13px] font-semibold text-[var(--text-primary)] focus:border-[var(--accent-sky)] focus:outline-none"
+                          />
                           <button
                             type="button"
-                            onClick={() => handleResetRowDiscount(item.lineId)}
-                            className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-900/10 bg-white px-2.5 text-[12px] font-semibold text-[var(--text-strong-muted)] hover:bg-slate-50"
+                            onClick={() => handleApplyRowDiscount(item.lineId)}
+                            className="inline-flex min-h-[44px] items-center gap-1 rounded-lg bg-[var(--accent-emerald)] px-3 text-[12px] font-semibold text-white hover:bg-[var(--accent-emerald-hover)]"
                           >
-                            <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                            <span>Preset</span>
+                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Apply</span>
                           </button>
+                          {item.manualDiscountOverride ? (
+                            <button
+                              type="button"
+                              onClick={() => handleResetRowDiscount(item.lineId)}
+                              className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-slate-900/10 bg-white px-2.5 text-[12px] font-semibold text-[var(--text-strong-muted)] hover:bg-slate-50"
+                            >
+                              <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                              <span>Preset</span>
+                            </button>
+                          ) : null}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingDiscountLineId(null);
+                              setEditingDiscountError(null);
+                            }}
+                            aria-label="Cancel row discount override"
+                            className="ml-auto flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-slate-100"
+                          >
+                            <X className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                        {editingDiscountError ? (
+                          <div
+                            role="alert"
+                            className="text-[12px] font-semibold text-[var(--status-rose-text)]"
+                          >
+                            {editingDiscountError}
+                          </div>
                         ) : null}
-                        <button
-                          type="button"
-                          onClick={() => setEditingDiscountLineId(null)}
-                          aria-label="Cancel row discount override"
-                          className="ml-auto flex h-9 w-9 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-slate-100"
-                        >
-                          <X className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
                       </div>
                     ) : null}
 
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       {/* Quantity Stepper + Remove */}
                       <div className="flex items-center gap-2">
                         <button
@@ -1082,23 +1233,40 @@ export function PosTerminal({
             </div>
 
             {discountPreset === "custom" ? (
-              <div className="flex items-center gap-2 pt-1">
-                <label
-                  htmlFor="custom-discount-input"
-                  className="text-[13px] font-medium text-[var(--text-secondary)]"
-                >
-                  Custom %
-                </label>
-                <input
-                  id="custom-discount-input"
-                  type="number"
-                  min={0}
-                  max={100}
-                  step={0.5}
-                  value={customDiscount}
-                  onChange={(e) => handleCustomDiscountChange(e.target.value)}
-                  className="min-h-[44px] w-28 rounded-xl border border-slate-900/12 bg-white px-3 text-[15px] font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent-sky)] focus:outline-none"
-                />
+              <div className="flex flex-col gap-1.5 pt-1">
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="custom-discount-input"
+                    className="text-[13px] font-medium text-[var(--text-secondary)]"
+                  >
+                    Custom %
+                  </label>
+                  <input
+                    id="custom-discount-input"
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={0.5}
+                    value={customDiscount}
+                    onChange={(e) => handleCustomDiscountChange(e.target.value)}
+                    onBlur={() => {
+                      const clamped = computePresetRate(
+                        "custom",
+                        customDiscount
+                      );
+                      setCustomDiscount(String(clamped));
+                    }}
+                    className="min-h-[44px] w-28 rounded-xl border border-slate-900/12 bg-white px-3 text-[15px] font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent-sky)] focus:outline-none"
+                  />
+                </div>
+                {customDiscountValidationNotice ? (
+                  <div
+                    role="status"
+                    className="text-[12px] font-medium text-[var(--status-amber-text)]"
+                  >
+                    {customDiscountValidationNotice}
+                  </div>
+                ) : null}
               </div>
             ) : null}
           </div>
@@ -1108,7 +1276,7 @@ export function PosTerminal({
             <span className="text-[14px] font-semibold text-[var(--text-primary)]">
               Payment Method
             </span>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.65fr)]">
               {PAYMENT_METHODS.map((method) => {
                 const Icon = method.icon;
                 const isSelected = paymentMethod === method.id;
@@ -1161,6 +1329,31 @@ export function PosTerminal({
               </span>
             </div>
 
+            {hasOverLimitLine && syncedCart.length > 0 ? (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--status-rose-border)] bg-[var(--status-rose-bg)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--status-rose-text)]"
+              >
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {removedCartLineIds.length > 0
+                      ? "Remove unavailable items or adjust quantities to match Live Stock."
+                      : "Adjust item quantities to match current Live Stock before passing bill."}
+                  </span>
+                </div>
+                {removedCartLineIds.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={handleRemoveUnavailableLines}
+                    className="min-h-[44px] rounded-lg bg-[var(--status-rose)] px-3 text-[12px] font-semibold text-white hover:opacity-95"
+                  >
+                    Remove unavailable
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
             {billError ? (
               <div
                 role="alert"
@@ -1184,13 +1377,13 @@ export function PosTerminal({
 
             <button
               type="button"
-              disabled={cart.length === 0 || hasOverLimitLine}
+              disabled={syncedCart.length === 0 || hasOverLimitLine}
               onClick={handlePassBill}
               className="flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-xl bg-[var(--accent-emerald)] px-5 text-[16px] font-semibold text-white shadow-sm transition-colors hover:bg-[var(--accent-emerald-hover)] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600"
             >
               <ReceiptText className="h-5 w-5 shrink-0" aria-hidden="true" />
               <span>Pass Bill</span>
-              <kbd className="ml-1 hidden rounded bg-white/18 px-2 py-0.5 font-mono text-[11px] font-medium text-white/95 sm:inline-block">
+              <kbd className="ml-1 hidden rounded bg-black/12 px-2 py-0.5 font-mono text-[11px] font-medium text-inherit sm:inline-block">
                 F9 / Ctrl+Enter
               </kbd>
             </button>

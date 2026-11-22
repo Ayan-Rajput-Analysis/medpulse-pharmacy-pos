@@ -46,6 +46,9 @@ export function LiveStockWorkspace({
 
   const [customRestockId, setCustomRestockId] = useState<string | null>(null);
   const [customRestockQty, setCustomRestockQty] = useState<string>("20");
+  const [customRestockError, setCustomRestockError] = useState<string | null>(
+    null
+  );
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
@@ -136,16 +139,27 @@ export function LiveStockWorkspace({
   };
 
   const handleCustomRestockSubmit = (med: Medicine) => {
-    const qty = Number.parseInt(customRestockQty, 10);
-    if (!Number.isInteger(qty) || qty <= 0) return;
+    const trimmed = customRestockQty.trim();
+    const qty = trimmed === "" ? NaN : Number(trimmed);
+    if (!Number.isInteger(qty) || qty <= 0 || qty > 1_000_000) {
+      setCustomRestockError(
+        "Enter a valid whole number between 1 and 1,000,000."
+      );
+      return;
+    }
     onRestock(med.id, qty);
     setCustomRestockId(null);
+    setCustomRestockError(null);
     setStatusMessage(`Restocked ${med.name}: +${qty} base units.`);
   };
 
   const handleConfirmRemove = (med: Medicine) => {
     onRemoveMedicine(med.id);
     setConfirmRemoveId(null);
+    if (customRestockId === med.id) {
+      setCustomRestockId(null);
+      setCustomRestockError(null);
+    }
     setStatusMessage(`Removed ${med.name} from active inventory.`);
   };
 
@@ -202,7 +216,7 @@ export function LiveStockWorkspace({
                 type="button"
                 onClick={() => setSearchQuery("")}
                 aria-label="Clear stock search"
-                className="absolute right-2 flex h-10 w-10 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-slate-900/5 hover:text-[var(--text-primary)]"
+                className="absolute right-1.5 flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-slate-900/5 hover:text-[var(--text-primary)]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -260,7 +274,7 @@ export function LiveStockWorkspace({
             type="button"
             onClick={() => setStatusMessage(null)}
             aria-label="Dismiss status message"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-black/5"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg hover:bg-black/5"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -434,6 +448,7 @@ export function LiveStockWorkspace({
                       onClick={() => {
                         setCustomRestockId(isCustomRestocking ? null : med.id);
                         setCustomRestockQty("20");
+                        setCustomRestockError(null);
                       }}
                       aria-expanded={isCustomRestocking}
                       className="glass-pill inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-[13px] font-semibold text-[var(--text-strong-muted)] transition-colors hover:bg-white hover:text-[var(--text-primary)]"
@@ -458,14 +473,14 @@ export function LiveStockWorkspace({
                         <button
                           type="button"
                           onClick={() => handleConfirmRemove(med)}
-                          className="min-h-[36px] rounded-lg bg-[var(--status-rose)] px-3 text-[12px] font-semibold text-white hover:opacity-95"
+                          className="min-h-[44px] rounded-lg bg-[var(--status-rose)] px-3 text-[12px] font-semibold text-white hover:opacity-95"
                         >
                           Confirm Remove
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmRemoveId(null)}
-                          className="min-h-[36px] rounded-lg bg-white/90 px-2.5 text-[12px] font-semibold text-[var(--text-strong-muted)] hover:bg-white"
+                          className="min-h-[44px] rounded-lg bg-white/90 px-2.5 text-[12px] font-semibold text-[var(--text-strong-muted)] hover:bg-white"
                         >
                           Cancel
                         </button>
@@ -486,47 +501,69 @@ export function LiveStockWorkspace({
 
                 {/* Inline Custom Restock Bar */}
                 {isCustomRestocking ? (
-                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--accent-sky-border)] bg-white/85 p-2.5">
-                    <label
-                      htmlFor={`custom-restock-${med.id}`}
-                      className="text-[13px] font-semibold text-[var(--text-strong-muted)]"
-                    >
-                      Add base units:
-                    </label>
-                    <input
-                      id={`custom-restock-${med.id}`}
-                      type="number"
-                      min={1}
-                      step={1}
-                      value={customRestockQty}
-                      onChange={(e) => setCustomRestockQty(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          handleCustomRestockSubmit(med);
-                        } else if (e.key === "Escape") {
-                          e.preventDefault();
+                  <div className="flex flex-col gap-2 rounded-xl border border-[var(--accent-sky-border)] bg-white/85 p-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label
+                        htmlFor={`custom-restock-${med.id}`}
+                        className="text-[13px] font-semibold text-[var(--text-strong-muted)]"
+                      >
+                        Add base units:
+                      </label>
+                      <input
+                        id={`custom-restock-${med.id}`}
+                        type="number"
+                        min={1}
+                        step={1}
+                        value={customRestockQty}
+                        aria-invalid={Boolean(customRestockError)}
+                        onChange={(e) => {
+                          setCustomRestockQty(e.target.value);
+                          setCustomRestockError(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleCustomRestockSubmit(med);
+                          } else if (e.key === "Escape") {
+                            e.preventDefault();
+                            setCustomRestockId(null);
+                            setCustomRestockError(null);
+                          }
+                        }}
+                        className="min-h-[44px] w-24 rounded-lg border border-slate-900/15 bg-white px-3 tabular-nums text-[14px] font-semibold text-[var(--text-primary)] focus:border-[var(--accent-sky)] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleCustomRestockSubmit(med)}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[var(--accent-emerald)] px-3.5 text-[13px] font-semibold text-white hover:bg-[var(--accent-emerald-hover)]"
+                      >
+                        <Check className="h-4 w-4" aria-hidden="true" />
+                        <span>Add Stock</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
                           setCustomRestockId(null);
-                        }
-                      }}
-                      className="min-h-[40px] w-24 rounded-lg border border-slate-900/15 bg-white px-3 tabular-nums text-[14px] font-semibold text-[var(--text-primary)] focus:border-[var(--accent-sky)] focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleCustomRestockSubmit(med)}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[var(--accent-emerald)] px-3.5 text-[13px] font-semibold text-white hover:bg-[var(--accent-emerald-hover)]"
-                    >
-                      <Check className="h-4 w-4" aria-hidden="true" />
-                      <span>Add Stock</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCustomRestockId(null)}
-                      aria-label="Cancel custom restock"
-                      className="ml-auto flex h-10 w-10 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-slate-100"
-                    >
-                      <X className="h-4 w-4" aria-hidden="true" />
-                    </button>
+                          setCustomRestockError(null);
+                        }}
+                        aria-label="Cancel custom restock"
+                        className="ml-auto flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-slate-100"
+                      >
+                        <X className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                    {customRestockError ? (
+                      <div
+                        role="alert"
+                        className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--status-rose-text)]"
+                      >
+                        <AlertTriangle
+                          className="h-3.5 w-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span>{customRestockError}</span>
+                      </div>
+                    ) : null}
                   </div>
                 ) : null}
               </GlassSurface>

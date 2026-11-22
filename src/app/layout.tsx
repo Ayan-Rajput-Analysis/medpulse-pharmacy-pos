@@ -52,7 +52,7 @@ export default function RootLayout({
           />
         </div>
 
-        <div className="relative flex min-h-screen flex-1 flex-col">{children}</div>
+        <div className="app-shell-root relative flex min-h-screen flex-1 flex-col">{children}</div>
       </body>
     </html>
   );

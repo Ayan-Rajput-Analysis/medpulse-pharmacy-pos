@@ -125,61 +125,64 @@
 }
 
 /* === NATIVE TOP-LAYER MODAL DIALOGS === */
-dialog.medpulse-dialog {
-  padding: 0;
-  margin: auto;
-  border: none;
-  background: transparent;
-  color: var(--text-primary);
-  max-width: calc(100vw - 2rem);
-  max-height: calc(100dvh - 2rem);
-  overflow: visible;
-  opacity: 0;
-  transform: translateY(6px) scale(0.97);
-  transition:
-    opacity var(--duration-base) var(--ease-out),
-    transform var(--duration-base) var(--ease-out),
-    overlay var(--duration-base) allow-discrete,
-    display var(--duration-base) allow-discrete;
-}
-
-dialog.medpulse-dialog[open] {
-  display: flex;
-  flex-direction: column;
-  opacity: 1;
-  transform: translateY(0) scale(1);
-}
-
-@starting-style {
-  dialog.medpulse-dialog[open] {
+@layer components {
+  dialog.medpulse-dialog {
+    padding: 0;
+    margin: auto;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    width: calc(100vw - 2rem);
+    max-width: calc(100vw - 2rem);
+    max-height: calc(100dvh - 2rem);
+    overflow: visible;
     opacity: 0;
     transform: translateY(6px) scale(0.97);
+    transition:
+      opacity var(--duration-base) var(--ease-out),
+      transform var(--duration-base) var(--ease-out),
+      overlay var(--duration-base) allow-discrete,
+      display var(--duration-base) allow-discrete;
   }
-}
 
-dialog.medpulse-dialog:modal {
-  overscroll-behavior: contain;
-}
+  dialog.medpulse-dialog[open] {
+    display: flex;
+    flex-direction: column;
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 
-dialog.medpulse-dialog::backdrop {
-  background: rgba(15, 23, 42, 0.36);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
-  overscroll-behavior: contain;
-  opacity: 0;
-  transition:
-    opacity var(--duration-base) var(--ease-out),
-    overlay var(--duration-base) allow-discrete,
-    display var(--duration-base) allow-discrete;
-}
+  @starting-style {
+    dialog.medpulse-dialog[open] {
+      opacity: 0;
+      transform: translateY(6px) scale(0.97);
+    }
+  }
 
-dialog.medpulse-dialog[open]::backdrop {
-  opacity: 1;
-}
+  dialog.medpulse-dialog:modal {
+    overscroll-behavior: contain;
+  }
 
-@starting-style {
-  dialog.medpulse-dialog[open]::backdrop {
+  dialog.medpulse-dialog::backdrop {
+    background: rgba(15, 23, 42, 0.36);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    overscroll-behavior: contain;
     opacity: 0;
+    transition:
+      opacity var(--duration-base) var(--ease-out),
+      overlay var(--duration-base) allow-discrete,
+      display var(--duration-base) allow-discrete;
+  }
+
+  dialog.medpulse-dialog[open]::backdrop {
+    opacity: 1;
+  }
+
+  @starting-style {
+    dialog.medpulse-dialog[open]::backdrop {
+      opacity: 0;
+    }
   }
 }
 
@@ -221,6 +224,12 @@ dialog.medpulse-dialog[open]::backdrop {
     display: none !important;
   }
 
+  .app-shell-root {
+    min-height: auto !important;
+    height: auto !important;
+    display: block !important;
+  }
+
   body * {
     visibility: hidden;
   }
@@ -228,6 +237,7 @@ dialog.medpulse-dialog[open]::backdrop {
   dialog.medpulse-dialog[open] {
     position: static !important;
     inset: auto !important;
+    display: block !important;
     width: 72mm !important;
     max-width: 72mm !important;
     max-height: none !important;
@@ -239,6 +249,24 @@ dialog.medpulse-dialog[open]::backdrop {
     box-shadow: none !important;
     transform: none !important;
     opacity: 1 !important;
+  }
+
+  .thermal-dialog-frame {
+    display: block !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .thermal-dialog-scroll {
+    overflow: visible !important;
+    padding: 0 !important;
+    background: transparent !important;
   }
 
   dialog.medpulse-dialog::backdrop {
