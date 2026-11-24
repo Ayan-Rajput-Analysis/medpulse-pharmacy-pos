@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import {
   AlertTriangle,
   Banknote,
   CheckCircle2,
   ClipboardList,
   HeartPulse,
+  Monitor,
   Package,
   Plus,
   ReceiptText,
@@ -169,6 +171,19 @@ export function ObsidianSidebarRail({
               </button>
             );
           })}
+
+          {/* Phase 2 Desktop Counter App Quick Launch Icon */}
+          <Link
+            href="/desktop"
+            aria-label="Open Desktop Counter App"
+            title="Open Phase 2 Desktop Counter POS (/desktop)"
+            className="tactile-press flex min-h-[46px] min-w-[46px] flex-col items-center justify-center rounded-full border border-[#E4F774]/35 bg-[#E4F774]/15 px-3 py-1.5 text-[11px] font-bold text-[#E4F774] transition-colors hover:bg-[#E4F774] hover:text-[#141519] lg:h-[52px] lg:w-[52px] lg:px-0"
+          >
+            <Monitor className="h-5 w-5 shrink-0" aria-hidden="true" />
+            <span className="mt-0.5 text-[10px] leading-none lg:sr-only">
+              Desktop
+            </span>
+          </Link>
         </nav>
 
         {/* Bottom Status + Quick Reset + Pharmacist Avatar */}
@@ -362,6 +377,15 @@ export function AppHeader({
             />
             <span>{isResetting ? "Resetting…" : "Reset Demo"}</span>
           </button>
+
+          {/* Phase 2 Desktop Counter POS Pill CTA */}
+          <Link
+            href="/desktop"
+            className="tactile-press inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[#141519] bg-[#E4F774] px-4 text-[13px] font-extrabold text-[#141519] shadow-2xs hover:brightness-97"
+          >
+            <Monitor className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Desktop Counter App</span>
+          </Link>
 
           {/* Dark Obsidian Pill CTA (Mirrors "+ Create a New Scenario" in Image 1) */}
           {onQuickAddMedicineClick ? (
