@@ -47,6 +47,7 @@ import {
   getUnitShortSubtitle,
   passBillAtomic,
   setCartLineDiscount,
+  setMedicineCartQuantity,
   syncCartWithMedicines,
   updateCartLineQuantity,
   type PassBillResult,
@@ -1622,13 +1623,23 @@ export function PosTerminal({
                         ) : null}
 
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          {/* Quantity Stepper + Remove */}
-                          <div className="flex items-center gap-2">
+                          {/* Quantity Stepper + Direct Keyboard Qty Input + Remove */}
+                          <div className="flex items-center gap-1.5">
+                            {item.packQuantity > 2 ? (
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateQty(item.lineId, -2)}
+                                title="Minus 2"
+                                className="tactile-press flex h-9 items-center justify-center rounded-full border border-rose-600/20 bg-rose-50 px-2.5 font-mono text-[12px] font-bold text-rose-900 hover:bg-rose-600 hover:text-white"
+                              >
+                                −2
+                              </button>
+                            ) : null}
                             <button
                               type="button"
                               onClick={() => handleUpdateQty(item.lineId, -1)}
                               aria-label={`Decrease quantity for ${item.medicineName}`}
-                              className="tactile-press flex h-10 w-10 items-center justify-center rounded-full border border-slate-900/10 bg-white text-[#141519] shadow-2xs hover:bg-[#141519] hover:text-white"
+                              className="tactile-press flex h-9 w-9 items-center justify-center rounded-full border border-slate-900/10 bg-white text-[#141519] shadow-2xs hover:bg-[#141519] hover:text-white"
                             >
                               <Minus
                                 strokeWidth={2}
@@ -1636,15 +1647,46 @@ export function PosTerminal({
                                 aria-hidden="true"
                               />
                             </button>
-                            <span className="min-w-[28px] text-center tabular-nums text-[15px] font-bold text-[#141519]">
-                              {item.packQuantity}
-                            </span>
+                            <input
+                              type="number"
+                              min={1}
+                              step={1}
+                              value={item.packQuantity}
+                              onChange={(e) => {
+                                const parsed = strictParseNumber(
+                                  e.target.value
+                                );
+                                if (
+                                  med &&
+                                  parsed !== null &&
+                                  Number.isInteger(parsed) &&
+                                  parsed >= 0
+                                ) {
+                                  const res = setMedicineCartQuantity(
+                                    syncedCart,
+                                    med,
+                                    item.unitType,
+                                    parsed,
+                                    activeDiscountRate,
+                                    true
+                                  );
+                                  setCart(res.cart);
+                                  if (!res.ok && res.shortfallMessage) {
+                                    setStockNotice(res.shortfallMessage);
+                                  } else {
+                                    setStockNotice(null);
+                                  }
+                                }
+                              }}
+                              aria-label={`Quantity for ${item.medicineName}`}
+                              className="h-9 w-14 rounded-xl border border-slate-900/15 bg-white px-1.5 text-center font-mono text-[14px] font-extrabold tabular-nums text-[#141519] focus:border-[#141519] focus:outline-none"
+                            />
                             <button
                               type="button"
                               onClick={() => handleUpdateQty(item.lineId, 1)}
                               aria-disabled={!canIncrement}
                               aria-label={`Increase quantity for ${item.medicineName}`}
-                              className={`tactile-press flex h-10 w-10 items-center justify-center rounded-full border ${
+                              className={`tactile-press flex h-9 w-9 items-center justify-center rounded-full border ${
                                 canIncrement
                                   ? "border-slate-900/10 bg-white text-[#141519] shadow-2xs hover:bg-[#141519] hover:text-white"
                                   : "border-[var(--status-amber-border)] bg-[var(--status-amber-bg)] text-[var(--status-amber-text)] opacity-85"

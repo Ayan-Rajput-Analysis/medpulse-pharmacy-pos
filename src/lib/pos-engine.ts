@@ -509,6 +509,159 @@ export function updateCartLineQuantity(
   };
 }
 
+export interface SetCartQuantityResult {
+  ok: boolean;
+  cart: CartItem[];
+  appliedPackQty: number;
+  requestedPackQty: number;
+  maxAvailablePacks: number;
+  availableBaseUnits: number;
+  shortfallPacks: number;
+  shortfallBaseUnits: number;
+  shortfallMessage: string | null;
+}
+
+/**
+ * Sets an exact quantity (e.g. 5, 10, 12 tablets/packs) in one shot for a medicine + unit type.
+ * If requested quantity exceeds live stock (e.g. customer asks for 12 tablets when 10 or 11 are in stock),
+ * it computes the exact shortfall ("1 Goli Kam Hai" / "2 Goliyan Kam Hain") and optionally clamps to max available.
+ */
+export function setMedicineCartQuantity(
+  cart: readonly CartItem[],
+  medicine: Medicine,
+  unitType: SoldUnitType,
+  requestedPackQty: number,
+  activeDiscountRate: number,
+  clampToAvailable: boolean = true
+): SetCartQuantityResult {
+  const cleanRequested = Math.max(0, Math.trunc(requestedPackQty));
+  const availableUnits = getAvailableUnits(medicine);
+  const safeUnitType: SoldUnitType = availableUnits.includes(unitType)
+    ? unitType
+    : "LOOSE";
+  const lineId = `line-${medicine.id}-${safeUnitType.toLowerCase()}`;
+  const unitsMultiplier = getUnitMultiplier(medicine, safeUnitType);
+  const availableForThisLine = getRemainingAvailableUnits(
+    medicine,
+    cart,
+    lineId
+  );
+  const maxAvailablePacks = Math.max(
+    0,
+    Math.floor(availableForThisLine / unitsMultiplier)
+  );
+
+  if (cleanRequested <= 0) {
+    return {
+      ok: true,
+      cart: cart.filter((item) => item.lineId !== lineId),
+      appliedPackQty: 0,
+      requestedPackQty: 0,
+      maxAvailablePacks,
+      availableBaseUnits: availableForThisLine,
+      shortfallPacks: 0,
+      shortfallBaseUnits: 0,
+      shortfallMessage: null,
+    };
+  }
+
+  const requestedBaseUnits = cleanRequested * unitsMultiplier;
+  const hasShortfall =
+    !medicine.isActive ||
+    medicine.stockQuantity <= 0 ||
+    requestedBaseUnits > availableForThisLine;
+
+  const appliedPackQty = hasShortfall
+    ? clampToAvailable
+      ? maxAvailablePacks
+      : cleanRequested
+    : cleanRequested;
+
+  const shortfallBaseUnits = Math.max(
+    0,
+    requestedBaseUnits - availableForThisLine
+  );
+  const shortfallPacks = Math.max(0, cleanRequested - maxAvailablePacks);
+
+  let shortfallMessage: string | null = null;
+  if (hasShortfall) {
+    const isLooseTablet =
+      medicine.category === "Tablet" && safeUnitType === "LOOSE";
+    const unitLabel = getUnitLabel(medicine, safeUnitType);
+    if (availableForThisLine <= 0) {
+      shortfallMessage = `${medicine.name} Out of Stock (0 available)! Customer asked for ${cleanRequested} ${isLooseTablet ? "tablets" : unitLabel}, all ${cleanRequested} are missing from stock.`;
+    } else if (isLooseTablet) {
+      const urduGoli =
+        shortfallBaseUnits === 1
+          ? "1 Goli (Tablet) Kam Hai"
+          : `${shortfallBaseUnits} Goliyan (Tablets) Kam Hain`;
+      shortfallMessage = `${urduGoli} for ${medicine.name}! Customer asked for ${cleanRequested} tablets, but only ${availableForThisLine} in stock (${shortfallBaseUnits} not in stock). Bill set to max available ${maxAvailablePacks} tablets.`;
+    } else {
+      shortfallMessage = `${shortfallPacks} ${unitLabel} (${shortfallBaseUnits} base units) short for ${medicine.name}! Customer asked for ${cleanRequested} ${unitLabel} (${requestedBaseUnits}u), but only ${availableForThisLine} units in stock. Bill set to max available ${maxAvailablePacks}.`;
+    }
+  }
+
+  let nextCart: CartItem[];
+  if (appliedPackQty <= 0) {
+    nextCart = cart.filter((item) => item.lineId !== lineId);
+  } else {
+    const existing = cart.find((item) => item.lineId === lineId);
+    const lineUnitPrice = roundCurrency(medicine.unitPrice * unitsMultiplier);
+    const safeUnitsPerStrip = Math.max(1, Math.trunc(medicine.unitsPerStrip));
+    const safeRate = clampDiscountPercent(activeDiscountRate);
+
+    if (existing) {
+      nextCart = cart.map((item) => {
+        if (item.lineId !== lineId) return item;
+        return {
+          ...item,
+          medicineName: medicine.name,
+          genericName: medicine.genericName,
+          category: medicine.category,
+          unitsPerStrip: safeUnitsPerStrip,
+          unitsMultiplier,
+          packQuantity: appliedPackQty,
+          baseUnitsCount: appliedPackQty * unitsMultiplier,
+          unitPrice: medicine.unitPrice,
+          lineUnitPrice,
+          isDiscountEligible: medicine.isDiscountEligible,
+        };
+      });
+    } else {
+      const newLine: CartItem = {
+        lineId,
+        medicineId: medicine.id,
+        medicineName: medicine.name,
+        genericName: medicine.genericName,
+        category: medicine.category,
+        unitType: safeUnitType,
+        packQuantity: appliedPackQty,
+        unitsMultiplier,
+        baseUnitsCount: appliedPackQty * unitsMultiplier,
+        unitPrice: medicine.unitPrice,
+        lineUnitPrice,
+        unitsPerStrip: safeUnitsPerStrip,
+        isDiscountEligible: medicine.isDiscountEligible,
+        discountPercent: medicine.isDiscountEligible ? safeRate : 0,
+        manualDiscountOverride: false,
+      };
+      nextCart = [...cart, newLine];
+    }
+  }
+
+  return {
+    ok: !hasShortfall,
+    cart: nextCart,
+    appliedPackQty,
+    requestedPackQty: cleanRequested,
+    maxAvailablePacks,
+    availableBaseUnits: availableForThisLine,
+    shortfallPacks,
+    shortfallBaseUnits,
+    shortfallMessage,
+  };
+}
+
 export function setCartLineDiscount(
   cart: readonly CartItem[],
   lineId: string,

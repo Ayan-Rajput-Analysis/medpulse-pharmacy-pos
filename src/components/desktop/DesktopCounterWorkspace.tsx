@@ -9,7 +9,6 @@ import {
   Banknote,
   Calculator,
   Check,
-  LayoutGrid,
   Loader2,
   Minus,
   Monitor,
@@ -20,7 +19,6 @@ import {
   RotateCcw,
   Search,
   Sparkles,
-  Table2,
   Trash2,
   Volume2,
   VolumeX,
@@ -43,13 +41,12 @@ import {
   formatPackBreakdown,
   formatRs,
   getAvailableUnits,
-  getDefaultSelectedUnit,
-  getRemainingAvailableUnits,
   getStockStatus,
   getUnitLabel,
   getUnitMultiplier,
   passBillAtomic,
   roundCurrency,
+  setMedicineCartQuantity,
   syncCartWithMedicines,
   updateCartLineQuantity,
   type PassBillResult,
@@ -64,8 +61,6 @@ import type {
   SoldUnitType,
 } from "@/types/pos";
 
-export type DesktopDisplayMode = "visual-strips" | "excel-sheet";
-
 export type SymptomFilterId =
   | "all"
   | "fever-pain"
@@ -74,6 +69,18 @@ export type SymptomFilterId =
   | "sugar-heart"
   | "first-aid"
   | "low-stock";
+
+export interface ShortfallAlertState {
+  medicineId: string;
+  medicineName: string;
+  unitType: SoldUnitType;
+  requestedQty: number;
+  availableUnits: number;
+  maxAvailableQty: number;
+  shortfallUnits: number;
+  shortfallQty: number;
+  message: string;
+}
 
 export interface DesktopCounterWorkspaceProps {
   medicines: Medicine[];
@@ -164,6 +171,7 @@ const DISCOUNT_PRESETS: Array<{ id: DiscountPreset; label: string }> = [
   { id: "custom", label: "Custom" },
 ];
 
+const QUICK_QTY_PRESETS = [2, 5, 10, 12] as const;
 const PKR_NOTE_PRESETS = [100, 500, 1000, 5000] as const;
 
 function getMedicineSymptomBucket(med: Medicine): {
@@ -283,8 +291,6 @@ export function DesktopCounterWorkspace({
   onRestock,
   onPrintReceipt,
 }: DesktopCounterWorkspaceProps) {
-  const [displayMode, setDisplayMode] =
-    useState<DesktopDisplayMode>("visual-strips");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<
     "All" | MedicineCategory
@@ -292,6 +298,12 @@ export function DesktopCounterWorkspace({
   const [symptomFilter, setSymptomFilter] = useState<SymptomFilterId>("all");
   const [unitSelectionById, setUnitSelectionById] = useState<
     Record<string, SoldUnitType>
+  >({});
+  const [qtyDraftByMedId, setQtyDraftByMedId] = useState<
+    Record<string, string>
+  >({});
+  const [billQtyDraftByLineId, setBillQtyDraftByLineId] = useState<
+    Record<string, string>
   >({});
   const [cart, setCart] = useState<CartItem[]>([]);
   const [discountPreset, setDiscountPreset] = useState<DiscountPreset>("0");
@@ -302,6 +314,8 @@ export function DesktopCounterWorkspace({
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [restockingMedId, setRestockingMedId] = useState<string | null>(null);
   const [lastAddedLineId, setLastAddedLineId] = useState<string | null>(null);
+  const [shortfallAlert, setShortfallAlert] =
+    useState<ShortfallAlertState | null>(null);
   const [stockNotice, setStockNotice] = useState<string | null>(null);
   const [billError, setBillError] = useState<string | null>(null);
   const [billSuccessBanner, setBillSuccessBanner] = useState<string | null>(
@@ -311,6 +325,7 @@ export function DesktopCounterWorkspace({
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const rowElementRefs = useRef<Map<string, HTMLElement>>(new Map());
+  const qtyInputRefs = useRef<Map<string, HTMLInputElement>>(new Map());
   const currentBillPanelRef = useRef<HTMLDivElement>(null);
   const cartItemsListRef = useRef<HTMLUListElement>(null);
   const isSubmittingBillRef = useRef(false);
@@ -362,7 +377,7 @@ export function DesktopCounterWorkspace({
           osc.stop(now + 0.15);
         }
       } catch {
-        // Ignore audio policy restrictions
+        // Ignore browser audio policy restrictions
       }
     },
     [soundEnabled]
@@ -432,7 +447,7 @@ export function DesktopCounterWorkspace({
 
   const totals = useMemo(() => calculateCartTotals(syncedCart), [syncedCart]);
 
-  // Baqaya (Cash Change) Calculation
+  // Baqaya (Cash Change) + "Customer Has Less Cash (Auto-Minus Suggestion)"
   const cashChangeSummary = useMemo(() => {
     const parsedCash = strictParseNumber(cashReceivedInput);
     if (parsedCash === null || parsedCash <= 0) {
@@ -441,45 +456,165 @@ export function DesktopCounterWorkspace({
         received: 0,
         changeToReturn: 0,
         shortfall: 0,
+        budgetFitSuggestion: null as null | {
+          lineId: string;
+          medicineId: string;
+          medicineName: string;
+          unitType: SoldUnitType;
+          currentQty: number;
+          affordableQty: number;
+          unitsToMinus: number;
+          newTotalRs: number;
+        },
       };
     }
     const diff = roundCurrency(parsedCash - totals.totalAmount);
+    const shortfall = diff < 0 ? Math.abs(diff) : 0;
+
+    // If customer has less cash than the total bill, check if reducing the last/primary cart line fits their budget!
+    let budgetFitSuggestion: null | {
+      lineId: string;
+      medicineId: string;
+      medicineName: string;
+      unitType: SoldUnitType;
+      currentQty: number;
+      affordableQty: number;
+      unitsToMinus: number;
+      newTotalRs: number;
+    } = null;
+
+    if (shortfall > 0 && syncedCart.length > 0) {
+      const targetLine = syncedCart[syncedCart.length - 1];
+      if (targetLine && targetLine.packQuantity > 1) {
+        const effectiveOnePackNet = roundCurrency(
+          targetLine.lineUnitPrice * (1 - targetLine.discountPercent / 100)
+        );
+        if (effectiveOnePackNet > 0) {
+          const packsToReduce = Math.ceil(shortfall / effectiveOnePackNet);
+          const affordableQty = targetLine.packQuantity - packsToReduce;
+          if (affordableQty >= 1 && packsToReduce >= 1) {
+            const newTotalRs = roundCurrency(
+              totals.totalAmount - packsToReduce * effectiveOnePackNet
+            );
+            budgetFitSuggestion = {
+              lineId: targetLine.lineId,
+              medicineId: targetLine.medicineId,
+              medicineName: targetLine.medicineName,
+              unitType: targetLine.unitType,
+              currentQty: targetLine.packQuantity,
+              affordableQty,
+              unitsToMinus: packsToReduce,
+              newTotalRs,
+            };
+          }
+        }
+      }
+    }
+
     return {
       hasInput: true,
       received: roundCurrency(parsedCash),
       changeToReturn: diff >= 0 ? diff : 0,
-      shortfall: diff < 0 ? Math.abs(diff) : 0,
+      shortfall,
+      budgetFitSuggestion,
     };
-  }, [cashReceivedInput, totals.totalAmount]);
+  }, [cashReceivedInput, syncedCart, totals.totalAmount]);
 
-  const getEffectiveSelectedUnit = useCallback(
-    (medicine: Medicine, remainingAvailable: number): SoldUnitType => {
+  // Default unit on Desktop Counter is LOOSE so operator can type 5, 10, 12 tablets directly
+  const getSelectedUnit = useCallback(
+    (medicine: Medicine): SoldUnitType => {
       const availableUnits = getAvailableUnits(medicine);
       const explicitChoice = unitSelectionById[medicine.id];
       if (explicitChoice && availableUnits.includes(explicitChoice)) {
-        const mult = getUnitMultiplier(medicine, explicitChoice);
-        if (remainingAvailable === 0 || mult <= remainingAvailable) {
-          return explicitChoice;
-        }
+        return explicitChoice;
       }
-      return getDefaultSelectedUnit(medicine, remainingAvailable);
+      return "LOOSE";
     },
     [unitSelectionById]
   );
 
+  // Set exact quantity in one shot (e.g. operator types 5, 10, 12 or clicks preset 5, 10, 12)
+  const handleSetExactQuantity = useCallback(
+    (
+      medicine: Medicine,
+      unitType: SoldUnitType,
+      requestedQty: number,
+      clearDraftAfter: boolean = false
+    ) => {
+      const res = setMedicineCartQuantity(
+        syncedCart,
+        medicine,
+        unitType,
+        requestedQty,
+        activeDiscountRate,
+        true
+      );
+
+      setCart(res.cart);
+      const lineId = `line-${medicine.id}-${unitType.toLowerCase()}`;
+
+      if (res.appliedPackQty > 0) {
+        setLastAddedLineId(lineId);
+        window.setTimeout(() => {
+          setLastAddedLineId((curr) => (curr === lineId ? null : curr));
+        }, 650);
+      }
+
+      if (clearDraftAfter) {
+        setQtyDraftByMedId((prev) => ({
+          ...prev,
+          [medicine.id]: res.appliedPackQty > 0 ? String(res.appliedPackQty) : "",
+        }));
+      }
+
+      setBillQtyDraftByLineId((prev) => {
+        const next = { ...prev };
+        delete next[lineId];
+        return next;
+      });
+
+      if (!res.ok && res.shortfallMessage) {
+        playPosTone("warn");
+        setShortfallAlert({
+          medicineId: medicine.id,
+          medicineName: medicine.name,
+          unitType,
+          requestedQty: res.requestedPackQty,
+          availableUnits: res.availableBaseUnits,
+          maxAvailableQty: res.maxAvailablePacks,
+          shortfallUnits: res.shortfallBaseUnits,
+          shortfallQty: res.shortfallPacks,
+          message: res.shortfallMessage,
+        });
+        setStockNotice(null);
+        setBillError(null);
+        return;
+      }
+
+      playPosTone("add");
+      setShortfallAlert((prev) =>
+        prev?.medicineId === medicine.id ? null : prev
+      );
+      setStockNotice(null);
+      setBillError(null);
+      setBillSuccessBanner(null);
+    },
+    [activeDiscountRate, playPosTone, syncedCart]
+  );
+
   const handleAddUnitToCart = useCallback(
     (medicine: Medicine, explicitUnit?: SoldUnitType) => {
-      const reserved = reservedByMedicineId.get(medicine.id) ?? 0;
-      const remainingAvailable = Math.max(0, medicine.stockQuantity - reserved);
-      const chosenUnit =
-        explicitUnit ?? getEffectiveSelectedUnit(medicine, remainingAvailable);
-
+      const chosenUnit = explicitUnit ?? getSelectedUnit(medicine);
       if (explicitUnit) {
         setUnitSelectionById((prev) => ({
           ...prev,
           [medicine.id]: explicitUnit,
         }));
       }
+
+      const lineId = `line-${medicine.id}-${chosenUnit.toLowerCase()}`;
+      const existingLine = syncedCart.find((item) => item.lineId === lineId);
+      const nextDesiredQty = (existingLine?.packQuantity ?? 0) + 1;
 
       const result = addMedicineToCart(
         syncedCart,
@@ -489,31 +624,34 @@ export function DesktopCounterWorkspace({
       );
 
       if (!result.ok) {
-        playPosTone("warn");
-        setStockNotice(result.error);
-        setBillError(null);
+        // Trigger exact shortfall calculation for +1 attempt
+        handleSetExactQuantity(medicine, chosenUnit, nextDesiredQty, true);
         return;
       }
 
       playPosTone("add");
-      const targetLineId = `line-${medicine.id}-${chosenUnit.toLowerCase()}`;
-      setLastAddedLineId(targetLineId);
+      setLastAddedLineId(lineId);
       window.setTimeout(() => {
-        setLastAddedLineId((curr) =>
-          curr === targetLineId ? null : curr
-        );
+        setLastAddedLineId((curr) => (curr === lineId ? null : curr));
       }, 650);
 
       setCart(result.cart);
+      setQtyDraftByMedId((prev) => ({
+        ...prev,
+        [medicine.id]: String(nextDesiredQty),
+      }));
+      setShortfallAlert((prev) =>
+        prev?.medicineId === medicine.id ? null : prev
+      );
       setStockNotice(null);
       setBillError(null);
       setBillSuccessBanner(null);
     },
     [
       activeDiscountRate,
-      getEffectiveSelectedUnit,
+      getSelectedUnit,
+      handleSetExactQuantity,
       playPosTone,
-      reservedByMedicineId,
       syncedCart,
     ]
   );
@@ -521,8 +659,17 @@ export function DesktopCounterWorkspace({
   const handleUpdateQty = (lineId: string, delta: number) => {
     const line = syncedCart.find((item) => item.lineId === lineId);
     const medicine = line ? medicineById.get(line.medicineId) : undefined;
-    const result = updateCartLineQuantity(syncedCart, medicine, lineId, delta);
+    if (line && medicine && delta > 0) {
+      handleSetExactQuantity(
+        medicine,
+        line.unitType,
+        line.packQuantity + delta,
+        true
+      );
+      return;
+    }
 
+    const result = updateCartLineQuantity(syncedCart, medicine, lineId, delta);
     if (!result.ok) {
       playPosTone("warn");
       setStockNotice(result.error);
@@ -531,16 +678,37 @@ export function DesktopCounterWorkspace({
 
     playPosTone("add");
     setCart(result.cart);
+    if (line) {
+      const updatedLine = result.cart.find((item) => item.lineId === lineId);
+      setQtyDraftByMedId((prev) => ({
+        ...prev,
+        [line.medicineId]: updatedLine ? String(updatedLine.packQuantity) : "",
+      }));
+    }
+    setBillQtyDraftByLineId((prev) => {
+      const next = { ...prev };
+      delete next[lineId];
+      return next;
+    });
+    setShortfallAlert(null);
     setStockNotice(null);
     setBillError(null);
   };
 
   const handleRemoveLine = (lineId: string) => {
+    const line = syncedCart.find((item) => item.lineId === lineId);
     setCart((prev) =>
       syncCartWithMedicines(prev, medicines, activeDiscountRate).filter(
         (item) => item.lineId !== lineId
       )
     );
+    if (line) {
+      setQtyDraftByMedId((prev) => ({
+        ...prev,
+        [line.medicineId]: "",
+      }));
+    }
+    setShortfallAlert(null);
     setStockNotice(null);
     setBillError(null);
   };
@@ -560,10 +728,13 @@ export function DesktopCounterWorkspace({
 
   const handleClearBillAndDiscounts = () => {
     setCart([]);
+    setQtyDraftByMedId({});
+    setBillQtyDraftByLineId({});
     setDiscountPreset("0");
     setCustomDiscount("5");
     setPaymentMethod("Cash");
     setCashReceivedInput("");
+    setShortfallAlert(null);
     setStockNotice(null);
     setBillError(null);
     setBillSuccessBanner(null);
@@ -588,7 +759,8 @@ export function DesktopCounterWorkspace({
   const handleInlineQuickRestock = async (
     medicine: Medicine,
     deltaUnits: number,
-    label: string
+    label: string,
+    autoFulfillRequestedQty?: { unitType: SoldUnitType; requestedQty: number }
   ) => {
     if (restockingMedId) return;
     setRestockingMedId(medicine.id);
@@ -600,6 +772,28 @@ export function DesktopCounterWorkspace({
       return;
     }
     playPosTone("add");
+    setShortfallAlert(null);
+
+    if (autoFulfillRequestedQty) {
+      const updatedMed: Medicine = {
+        ...medicine,
+        stockQuantity: medicine.stockQuantity + deltaUnits,
+      };
+      const setRes = setMedicineCartQuantity(
+        syncedCart,
+        updatedMed,
+        autoFulfillRequestedQty.unitType,
+        autoFulfillRequestedQty.requestedQty,
+        activeDiscountRate,
+        true
+      );
+      setCart(setRes.cart);
+      setQtyDraftByMedId((prev) => ({
+        ...prev,
+        [medicine.id]: String(setRes.appliedPackQty),
+      }));
+    }
+
     setBillSuccessBanner(
       `Restocked ${medicine.name}: +${label} (${medicine.stockQuantity + deltaUnits} units in stock)`
     );
@@ -650,10 +844,13 @@ export function DesktopCounterWorkspace({
 
       playPosTone("checkout");
       setCart([]);
+      setQtyDraftByMedId({});
+      setBillQtyDraftByLineId({});
       setDiscountPreset("0");
       setCustomDiscount("5");
       setPaymentMethod("Cash");
       setCashReceivedInput("");
+      setShortfallAlert(null);
       setStockNotice(null);
       setBillError(null);
       setIsPassingBill(false);
@@ -680,7 +877,7 @@ export function DesktopCounterWorkspace({
     syncedCart,
   ]);
 
-  // Desktop Hardware Keyboard Shortcuts (F2, F4, F5/F6/F7, F9, Up/Down, L/P/B, Enter)
+  // Desktop Hardware Keyboard Shortcuts (F2, F5/F6/F7, F9, Up/Down, Enter)
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (document.querySelector("dialog[open]")) return;
@@ -697,14 +894,6 @@ export function DesktopCounterWorkspace({
         event.preventDefault();
         searchInputRef.current?.focus();
         searchInputRef.current?.select();
-        return;
-      }
-
-      if (event.key === "F4") {
-        event.preventDefault();
-        setDisplayMode((prev) =>
-          prev === "visual-strips" ? "excel-sheet" : "visual-strips"
-        );
         return;
       }
 
@@ -758,32 +947,14 @@ export function DesktopCounterWorkspace({
         }
 
         const activeMed = filteredMedicines[safeHighlightedIndex];
-        if (activeMed) {
-          if (event.key === "Enter") {
-            event.preventDefault();
+        if (activeMed && event.key === "Enter") {
+          event.preventDefault();
+          const qtyInput = qtyInputRefs.current.get(activeMed.id);
+          if (qtyInput) {
+            qtyInput.focus();
+            qtyInput.select();
+          } else {
             handleAddUnitToCart(activeMed);
-            return;
-          }
-          if (event.key.toLowerCase() === "l") {
-            event.preventDefault();
-            handleAddUnitToCart(activeMed, "LOOSE");
-            return;
-          }
-          if (
-            event.key.toLowerCase() === "p" &&
-            activeMed.unitsPerStrip > 1
-          ) {
-            event.preventDefault();
-            handleAddUnitToCart(activeMed, "STRIP");
-            return;
-          }
-          if (
-            event.key.toLowerCase() === "b" &&
-            activeMed.stripsPerBox > 1
-          ) {
-            event.preventDefault();
-            handleAddUnitToCart(activeMed, "BOX");
-            return;
           }
         }
       }
@@ -817,7 +988,7 @@ export function DesktopCounterWorkspace({
                   MedPulse Counter Desktop POS
                 </h1>
                 <span className="rounded-full bg-[#E4F774] px-2.5 py-0.5 text-[11px] font-extrabold text-[#141519]">
-                  Phase 2 · Smart Counter
+                  1-Shot Direct Qty &amp; Smart Stock Check
                 </span>
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-white/90">
                   <span
@@ -838,49 +1009,14 @@ export function DesktopCounterWorkspace({
                 </span>
               </div>
               <p className="text-[12px] font-medium text-white/70">
-                1-Tap Low-Literacy Visual Billing + Pro Excel Matrix Sheet ·
-                Real-time Stock Deduction (10 → 8)
+                Select Medicine → Type Quantity (5, 10, 12…) or Click Minus (−) ·
+                Auto Shortfall Alert if Stock is Less
               </p>
             </div>
           </div>
 
-          {/* Right Controls: Mode Toggle (Smart Visual Strips vs Excel Sheet), Sound, Today Revenue, Web View Link */}
+          {/* Right Controls: Today Revenue, Sound Toggle, Reset Demo, Web Dashboard Link */}
           <div className="flex flex-wrap items-center gap-2">
-            {/* Dual-Mode Toggle: Smart Visual Strips (Easy) vs Excel Sheet (Pro) */}
-            <div
-              role="group"
-              aria-label="Desktop counter display mode"
-              className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 p-1"
-            >
-              <button
-                type="button"
-                onClick={() => setDisplayMode("visual-strips")}
-                aria-pressed={displayMode === "visual-strips"}
-                className={`tactile-press inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 text-[12px] font-bold ${
-                  displayMode === "visual-strips"
-                    ? "bg-[#E4F774] text-[#141519] shadow-xs"
-                    : "text-white/80 hover:text-white"
-                }`}
-              >
-                <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Smart Visual Strips (Easy)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setDisplayMode("excel-sheet")}
-                aria-pressed={displayMode === "excel-sheet"}
-                className={`tactile-press inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 text-[12px] font-bold ${
-                  displayMode === "excel-sheet"
-                    ? "bg-[#E4F774] text-[#141519] shadow-xs"
-                    : "text-white/80 hover:text-white"
-                }`}
-              >
-                <Table2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Excel Sheet (Pro · F4)</span>
-              </button>
-            </div>
-
-            {/* Today Sales Chip */}
             <div className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 text-[12px] font-bold text-white">
               <Banknote
                 className="h-4 w-4 text-[#E4F774]"
@@ -892,7 +1028,6 @@ export function DesktopCounterWorkspace({
               </span>
             </div>
 
-            {/* POS Scanner Sound Toggle */}
             <button
               type="button"
               onClick={() => setSoundEnabled((prev) => !prev)}
@@ -913,7 +1048,6 @@ export function DesktopCounterWorkspace({
               </span>
             </button>
 
-            {/* Reset Demo Button */}
             <button
               type="button"
               onClick={() => void onResetDemo()}
@@ -927,7 +1061,6 @@ export function DesktopCounterWorkspace({
               <span>Reset Demo</span>
             </button>
 
-            {/* Switch Back to Web Dashboard */}
             <Link
               href="/"
               className="tactile-press inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-white px-3.5 text-[12px] font-extrabold text-[#141519] hover:bg-[#E4F774]"
@@ -937,13 +1070,12 @@ export function DesktopCounterWorkspace({
           </div>
         </header>
 
-        {/* MAIN SPLIT COUNTER WORKSPACE: LEFT (62% CATALOG/EXCEL) + RIGHT (38% BILL & BAQAYA CALCULATOR) */}
-        <div className="grid flex-1 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,3.2fr)_minmax(370px,2fr)]">
-          {/* LEFT PANE: Search Formula Bar + Bilingual Symptom Chips + Dual-Mode Counter Grid */}
+        {/* MAIN SPLIT COUNTER WORKSPACE: LEFT (60% SMART VISUAL COUNTER MODULE) + RIGHT (40% BILL & BAQAYA CALCULATOR) */}
+        <div className="grid flex-1 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,3.1fr)_minmax(390px,2fr)]">
+          {/* LEFT PANE: Search Bar + Bilingual Symptom Chips + 1-Shot Quantity Medicine Strips */}
           <div className="flex min-w-0 flex-col gap-3">
             {/* Search & Low-Literacy Bilingual Symptom Filter Bar */}
             <div className="porcelain-card flex flex-col gap-3 rounded-[20px] p-3.5">
-              {/* Top Search Row */}
               <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
                 <search className="relative flex flex-1 items-center">
                   <Search
@@ -968,7 +1100,15 @@ export function DesktopCounterWorkspace({
                           filteredMedicines[safeHighlightedIndex];
                         if (targetMed) {
                           e.preventDefault();
-                          handleAddUnitToCart(targetMed);
+                          const qtyInput = qtyInputRefs.current.get(
+                            targetMed.id
+                          );
+                          if (qtyInput) {
+                            qtyInput.focus();
+                            qtyInput.select();
+                          } else {
+                            handleAddUnitToCart(targetMed);
+                          }
                         }
                       } else if (e.key === "Escape" && searchQuery) {
                         e.preventDefault();
@@ -976,8 +1116,8 @@ export function DesktopCounterWorkspace({
                         setHighlightedIndex(0);
                       }
                     }}
-                    aria-label="Search medicine by name, generic formula, or Urdu symptom (e.g. Bukhar, Dard, Maida)"
-                    placeholder="Type medicine name, formula, or purpose (e.g. Brufen, Bukhar, Dard, Maida)…"
+                    aria-label="Search medicine by name, generic formula, or Urdu symptom (e.g. Brufen, Bukhar, Dard, Maida)"
+                    placeholder="Search medicine or purpose (e.g. Brufen, Bukhar, Dard, Maida) → Press Enter to type Qty…"
                     className="min-h-[46px] w-full rounded-full border-2 border-[#141519]/20 bg-white pl-11 pr-24 text-[15px] font-semibold text-[#141519] placeholder:text-[var(--text-muted)] shadow-2xs focus:border-[#141519] focus:outline-none"
                   />
                   {searchQuery ? (
@@ -1077,6 +1217,101 @@ export function DesktopCounterWorkspace({
               </div>
             </div>
 
+            {/* PROMINENT SMART STOCK SHORTFALL ALERT CARD (e.g. 12 requested, 10 or 11 in stock -> "1 Goli Kam Hai" / "2 Goliyan Kam Hain") */}
+            {shortfallAlert ? (
+              <div
+                role="alert"
+                className="flex flex-col gap-2.5 rounded-[18px] border-2 border-rose-600 bg-rose-50 px-4 py-3 text-rose-950 shadow-md"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-rose-600 text-white">
+                      <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <div className="text-[14px] font-extrabold text-rose-950">
+                        {shortfallAlert.shortfallUnits === 1
+                          ? `⚠️ 1 Goli (Unit) Kam Hai — Stock Shortfall on ${shortfallAlert.medicineName}!`
+                          : `⚠️ ${shortfallAlert.shortfallUnits} Goliyan (Units) Kam Hain — Stock Shortfall on ${shortfallAlert.medicineName}!`}
+                      </div>
+                      <p className="mt-0.5 text-[13px] font-semibold text-rose-900">
+                        Customer asked for{" "}
+                        <strong className="underline">
+                          {shortfallAlert.requestedQty}
+                        </strong>
+                        ,{" "}
+                        mgar stock mein sirf{" "}
+                        <strong className="underline">
+                          {shortfallAlert.availableUnits}
+                        </strong>{" "}
+                        hain (
+                        <strong>
+                          {shortfallAlert.shortfallUnits} out of stock / kam{" "}
+                          {shortfallAlert.shortfallUnits === 1 ? "hai" : "hain"}
+                        </strong>
+                        ). Bill mein max available{" "}
+                        <strong>{shortfallAlert.maxAvailableQty}</strong> लगा
+                        di gayi hain.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShortfallAlert(null)}
+                    aria-label="Dismiss shortfall alert"
+                    className="tactile-press flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-rose-200/70 text-rose-950 hover:bg-rose-300"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+
+                {/* 1-Click Resolution Actions for Counter Operator */}
+                <div className="flex flex-wrap items-center gap-2 pl-10">
+                  <button
+                    type="button"
+                    onClick={() => setShortfallAlert(null)}
+                    className="tactile-press inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#141519] px-3.5 text-[12px] font-extrabold text-[#E4F774]"
+                  >
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>
+                      OK, Sell Available ({shortfallAlert.maxAvailableQty})
+                    </span>
+                  </button>
+
+                  {(() => {
+                    const med = medicineById.get(shortfallAlert.medicineId);
+                    if (!med || shortfallAlert.shortfallUnits <= 0) return null;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleInlineQuickRestock(
+                            med,
+                            shortfallAlert.shortfallUnits,
+                            `${shortfallAlert.shortfallUnits} missing units`,
+                            {
+                              unitType: shortfallAlert.unitType,
+                              requestedQty: shortfallAlert.requestedQty,
+                            }
+                          )
+                        }
+                        className="tactile-press inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-rose-800/30 bg-white px-3.5 text-[12px] font-extrabold text-rose-950 hover:bg-rose-100"
+                      >
+                        <PackagePlus
+                          className="h-3.5 w-3.5"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          + Add Missing {shortfallAlert.shortfallUnits} to Stock
+                          &amp; Sell All {shortfallAlert.requestedQty}
+                        </span>
+                      </button>
+                    );
+                  })()}
+                </div>
+              </div>
+            ) : null}
+
             {stockNotice ? (
               <div
                 role="status"
@@ -1098,7 +1333,7 @@ export function DesktopCounterWorkspace({
               </div>
             ) : null}
 
-            {/* MAIN CATALOG AREA: MODE 1 (SMART VISUAL STRIPS) OR MODE 2 (EXCEL MATRIX SHEET) */}
+            {/* SMART VISUAL MEDICINE STRIPS WITH 1-SHOT KEYBOARD QUANTITY INPUT + MINUS & PLUS */}
             {filteredMedicines.length === 0 ? (
               <div className="porcelain-card flex flex-col items-center justify-center gap-3 rounded-[20px] py-12 text-center">
                 <p className="text-[16px] font-bold text-[#141519]">
@@ -1117,15 +1352,10 @@ export function DesktopCounterWorkspace({
                   Show All 14 Medicines
                 </button>
               </div>
-            ) : displayMode === "visual-strips" ? (
-              /* ============================================================
-               * MODE 1: 2026 NEXT-GEN "SMART VISUAL STRIPS" (LOW-LITERACY EASY MODE)
-               * 1-Click Direct Unit Buttons (+1 Loose / +1 Tablet Pack / +1 Full Box)
-               * + Live "Before -> After Bill" Stock Deduction Pill + Color-Coded Category Edge
-               * ============================================================ */
+            ) : (
               <div
                 role="list"
-                aria-label="Smart visual medicine strips"
+                aria-label="Smart visual medicine strips with direct quantity input"
                 className="mini-scrollbar flex max-h-[calc(100dvh-250px)] flex-col gap-2.5 overflow-y-auto overscroll-contain pr-1"
               >
                 {filteredMedicines.map((medicine, index) => {
@@ -1140,6 +1370,32 @@ export function DesktopCounterWorkspace({
                   const isHighlighted = index === safeHighlightedIndex;
                   const isInCart = reserved > 0;
                   const availableUnits = getAvailableUnits(medicine);
+                  const selectedUnit = getSelectedUnit(medicine);
+                  const selectedUnitMult = getUnitMultiplier(
+                    medicine,
+                    selectedUnit
+                  );
+                  const selectedUnitPrice =
+                    medicine.unitPrice * selectedUnitMult;
+                  const selectedUnitLabel = getUnitLabel(
+                    medicine,
+                    selectedUnit
+                  );
+
+                  const activeLineId = `line-${medicine.id}-${selectedUnit.toLowerCase()}`;
+                  const activeLineInCart = syncedCart.find(
+                    (item) => item.lineId === activeLineId
+                  );
+                  const currentPackQtyInCart =
+                    activeLineInCart?.packQuantity ?? 0;
+
+                  const draftValue =
+                    qtyDraftByMedId[medicine.id] !== undefined
+                      ? qtyDraftByMedId[medicine.id]
+                      : currentPackQtyInCart > 0
+                        ? String(currentPackQtyInCart)
+                        : "";
+
                   const { urduPurpose, borderAccent } =
                     getMedicineSymptomBucket(medicine);
                   const stripUnits = getUnitMultiplier(medicine, "STRIP");
@@ -1161,431 +1417,361 @@ export function DesktopCounterWorkspace({
                         }
                       }}
                       onClick={() => setHighlightedIndex(index)}
-                      className={`porcelain-card flex flex-col justify-between gap-3 rounded-[18px] border-l-[6px] ${borderAccent} p-3 transition-all sm:flex-row sm:items-center ${
+                      className={`porcelain-card flex flex-col gap-3 rounded-[18px] border-l-[6px] ${borderAccent} p-3.5 transition-all ${
                         isInCart
                           ? "bg-[#E4F774]/25 ring-2 ring-[#141519]"
                           : isHighlighted
                             ? "ring-2 ring-[#141519]/45"
                             : ""
-                      } ${isOutOfStock ? "opacity-75" : ""}`}
+                      } ${isOutOfStock ? "opacity-80" : ""}`}
                     >
-                      {/* Left Section: Row # + 3D Category Icon + Name + Roman-Urdu Purpose Badge */}
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#141519]/8 font-mono text-[11px] font-extrabold text-[#141519] sm:flex">
-                          {String(index + 1).padStart(2, "0")}
-                        </span>
-                        <MedicineStudioVisual
-                          category={medicine.category}
-                          isHighlighted={isHighlighted}
-                          isInCart={isInCart}
-                        />
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <h2 className="text-[16px] font-extrabold text-[#141519]">
-                              {medicine.name}
-                            </h2>
-                            <span className="rounded-full bg-[#141519]/8 px-2 py-0.5 text-[11px] font-bold text-[#141519]">
-                              {medicine.category}
-                            </span>
-                            <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#272932] shadow-2xs">
-                              {urduPurpose}
-                            </span>
-                            {!medicine.isDiscountEligible ? (
-                              <span className="rounded-full border border-slate-900/15 bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-[#141519]">
-                                Net Rate
+                      {/* TOP ROW OF STRIP: Icon + Name + Urdu Purpose on Left, Live Stock & Remaining on Right */}
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#141519]/8 font-mono text-[11px] font-extrabold text-[#141519] sm:flex">
+                            {String(index + 1).padStart(2, "0")}
+                          </span>
+                          <MedicineStudioVisual
+                            category={medicine.category}
+                            isHighlighted={isHighlighted}
+                            isInCart={isInCart}
+                          />
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <h2 className="text-[16px] font-extrabold text-[#141519]">
+                                {medicine.name}
+                              </h2>
+                              <span className="rounded-full bg-[#141519]/8 px-2 py-0.5 text-[11px] font-bold text-[#141519]">
+                                {medicine.category}
                               </span>
-                            ) : null}
-                          </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[12px] font-medium text-[var(--text-secondary)]">
-                            <span>{medicine.genericName}</span>
-                            <span>·</span>
-                            <span className="tabular-nums font-bold text-[#141519]">
-                              {formatPackBreakdown(
-                                medicine.stockQuantity,
-                                medicine
-                              )}
-                            </span>
+                              <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#272932] shadow-2xs">
+                                {urduPurpose}
+                              </span>
+                              {!medicine.isDiscountEligible ? (
+                                <span className="rounded-full border border-slate-900/15 bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-[#141519]">
+                                  Net Rate
+                                </span>
+                              ) : null}
+                            </div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[12px] font-medium text-[var(--text-secondary)]">
+                              <span>{medicine.genericName}</span>
+                              <span>·</span>
+                              <span className="tabular-nums font-bold text-[#141519]">
+                                {formatPackBreakdown(
+                                  medicine.stockQuantity,
+                                  medicine
+                                )}
+                              </span>
+                            </div>
                           </div>
                         </div>
-                      </div>
 
-                      {/* Middle Section: Traffic-Light Live Stock + Before -> After Bill Deduction Pill */}
-                      <div className="flex shrink-0 flex-wrap items-center gap-2.5 sm:flex-col sm:items-end sm:gap-1">
-                        {isOutOfStock ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--status-rose-border)] bg-[var(--status-rose-bg)] px-3 py-1 text-[12px] font-extrabold text-[var(--status-rose-text)]">
-                            <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-                            Out of Stock (0)
-                          </span>
-                        ) : isLowStock ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-[#141519]/25 bg-[#E4F774] px-3 py-1 tabular-nums text-[12px] font-extrabold text-[#141519]">
-                            <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-                            {medicine.stockQuantity} in Stock (Low)
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-600/25 bg-emerald-50 px-3 py-1 tabular-nums text-[12px] font-extrabold text-emerald-900">
-                            <span
-                              aria-hidden="true"
-                              className="h-2 w-2 rounded-full bg-emerald-600"
-                            />
-                            {medicine.stockQuantity} in Stock
-                          </span>
-                        )}
-
-                        {/* Live Before -> After Deduction Preview */}
-                        {reserved > 0 ? (
-                          <span className="rounded-full bg-[#141519] px-2.5 py-0.5 tabular-nums text-[11px] font-extrabold text-[#E4F774]">
-                            {medicine.stockQuantity} − {reserved} in bill ={" "}
-                            {remainingAvailable} Left
-                          </span>
-                        ) : (
-                          <CapsuleStockMeter
-                            current={medicine.stockQuantity}
-                            max={fullBoxCap}
-                            segments={6}
-                            status={stockStatus}
-                            size="sm"
-                          />
-                        )}
-                      </div>
-
-                      {/* Right Section: 1-Click Direct Add Unit Buttons (+1 Loose / +1 Pack / +1 Box) + Quick Restock */}
-                      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                        {availableUnits.map((unitType) => {
-                          const mult = getUnitMultiplier(medicine, unitType);
-                          const price = medicine.unitPrice * mult;
-                          const canAdd =
-                            !isOutOfStock && remainingAvailable >= mult;
-                          const label = getUnitLabel(medicine, unitType);
-
-                          return (
-                            <button
-                              key={unitType}
-                              type="button"
-                              disabled={!canAdd}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleAddUnitToCart(medicine, unitType);
-                              }}
-                              title={
-                                canAdd
-                                  ? `Click to add 1 ${label} (${mult} units) for ${formatRs(price)}`
-                                  : `Needs ${mult} units (${remainingAvailable} available)`
-                              }
-                              className={`tactile-press flex min-h-[44px] min-w-[96px] flex-col items-center justify-center rounded-[13px] border px-2.5 py-1 text-center transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                                unitType === "STRIP"
-                                  ? "border-[#141519] bg-[#141519] text-white hover:bg-[#E4F774] hover:text-[#141519]"
-                                  : "border-slate-900/15 bg-white text-[#141519] hover:border-[#141519] hover:bg-[#E4F774]"
-                              }`}
-                            >
-                              <span className="text-[11px] font-extrabold leading-tight">
-                                +1 {label}
+                        {/* Traffic-Light Stock Status + Live Before -> After Bill Pill + Quick Restock */}
+                        <div className="flex shrink-0 flex-wrap items-center gap-2">
+                          <div className="flex flex-col items-end gap-1">
+                            {isOutOfStock ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--status-rose-border)] bg-[var(--status-rose-bg)] px-3 py-1 text-[12px] font-extrabold text-[var(--status-rose-text)]">
+                                <AlertTriangle
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                                Out of Stock (0)
                               </span>
-                              <span
-                                className={`tabular-nums text-[11px] font-bold ${
-                                  unitType === "STRIP"
-                                    ? "text-[#E4F774] group-hover:text-[#141519]"
-                                    : "text-[var(--text-secondary)]"
-                                }`}
-                              >
-                                {formatRs(price)}
-                                {mult > 1 ? ` (${mult}u)` : ""}
+                            ) : isLowStock ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[#141519]/25 bg-[#E4F774] px-3 py-1 tabular-nums text-[12px] font-extrabold text-[#141519]">
+                                <AlertTriangle
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                                {medicine.stockQuantity} in Stock (Low)
                               </span>
-                            </button>
-                          );
-                        })}
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-600/25 bg-emerald-50 px-3 py-1 tabular-nums text-[12px] font-extrabold text-emerald-900">
+                                <span
+                                  aria-hidden="true"
+                                  className="h-2 w-2 rounded-full bg-emerald-600"
+                                />
+                                {medicine.stockQuantity} in Stock
+                              </span>
+                            )}
 
-                        {/* 1-Click Quick Restock Button */}
-                        <button
-                          type="button"
-                          disabled={restockingMedId === medicine.id}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            const restockAmount =
-                              stripUnits > 1
+                            {reserved > 0 ? (
+                              <span className="rounded-full bg-[#141519] px-2.5 py-0.5 tabular-nums text-[11px] font-extrabold text-[#E4F774]">
+                                {medicine.stockQuantity} − {reserved} in bill ={" "}
+                                {remainingAvailable} Left
+                              </span>
+                            ) : (
+                              <CapsuleStockMeter
+                                current={medicine.stockQuantity}
+                                max={fullBoxCap}
+                                segments={6}
+                                status={stockStatus}
+                                size="sm"
+                              />
+                            )}
+                          </div>
+
+                          {/* 1-Click Quick Restock Button */}
+                          <button
+                            type="button"
+                            disabled={restockingMedId === medicine.id}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const restockAmount =
+                                stripUnits > 1
+                                  ? stripUnits
+                                  : boxUnits > 1
+                                    ? boxUnits
+                                    : 10;
+                              const restockLabel =
+                                stripUnits > 1
+                                  ? `1 Tablet Pack (+${stripUnits})`
+                                  : boxUnits > 1
+                                    ? `1 Full Box (+${boxUnits})`
+                                    : "10 Units";
+                              void handleInlineQuickRestock(
+                                medicine,
+                                restockAmount,
+                                restockLabel
+                              );
+                            }}
+                            title="Quick Restock (+1 Pack or +10 Units)"
+                            className="tactile-press inline-flex min-h-[38px] items-center gap-1 rounded-[12px] border border-emerald-700/20 bg-emerald-50 px-2.5 text-[11px] font-extrabold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50"
+                          >
+                            {restockingMedId === medicine.id ? (
+                              <Loader2
+                                className="h-3.5 w-3.5 animate-spin"
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <PackagePlus
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span>
+                              +
+                              {stripUnits > 1
                                 ? stripUnits
                                 : boxUnits > 1
                                   ? boxUnits
-                                  : 10;
-                            const restockLabel =
-                              stripUnits > 1
-                                ? `1 Tablet Pack (+${stripUnits})`
-                                : boxUnits > 1
-                                  ? `1 Full Box (+${boxUnits})`
-                                  : "10 Units";
-                            void handleInlineQuickRestock(
-                              medicine,
-                              restockAmount,
-                              restockLabel
-                            );
-                          }}
-                          title="Quick Restock (+1 Pack or +10 Units)"
-                          className="tactile-press inline-flex min-h-[44px] items-center gap-1 rounded-[13px] border border-emerald-700/20 bg-emerald-50 px-2.5 text-[11px] font-extrabold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50"
+                                  : 10}
+                              u
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* BOTTOM ROW OF STRIP: Unit Selector + 1-Shot Direct Quantity Typing Box + Quick Presets (2, 5, 10, 12) + Minus & Plus */}
+                      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-[14px] border border-slate-900/8 bg-[#F4F6F2] px-3 py-2">
+                        {/* Left: Unit Selector Pills (Loose / Tablet Pack / Full Box) */}
+                        <div
+                          role="group"
+                          aria-label={`Unit type for ${medicine.name}`}
+                          className="flex flex-wrap items-center gap-1"
                         >
-                          {restockingMedId === medicine.id ? (
-                            <Loader2
-                              className="h-3.5 w-3.5 animate-spin"
-                              aria-hidden="true"
+                          {availableUnits.map((unitType) => {
+                            const mult = getUnitMultiplier(medicine, unitType);
+                            const price = medicine.unitPrice * mult;
+                            const label = getUnitLabel(medicine, unitType);
+                            const isSelectedUnit = selectedUnit === unitType;
+                            const lineForUnit = syncedCart.find(
+                              (c) =>
+                                c.lineId ===
+                                `line-${medicine.id}-${unitType.toLowerCase()}`
+                            );
+
+                            return (
+                              <button
+                                key={unitType}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setUnitSelectionById((prev) => ({
+                                    ...prev,
+                                    [medicine.id]: unitType,
+                                  }));
+                                  setQtyDraftByMedId((prev) => ({
+                                    ...prev,
+                                    [medicine.id]: lineForUnit
+                                      ? String(lineForUnit.packQuantity)
+                                      : "",
+                                  }));
+                                }}
+                                aria-pressed={isSelectedUnit}
+                                className={`tactile-press inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] border px-2.5 py-1 text-[12px] font-extrabold transition-colors ${
+                                  isSelectedUnit
+                                    ? "border-[#141519] bg-[#141519] text-[#E4F774]"
+                                    : "border-slate-900/12 bg-white text-[#141519] hover:bg-[#E4F774]/40"
+                                }`}
+                              >
+                                <span>{label}</span>
+                                <span
+                                  className={`tabular-nums text-[11px] font-bold ${
+                                    isSelectedUnit
+                                      ? "text-white"
+                                      : "text-[var(--text-secondary)]"
+                                  }`}
+                                >
+                                  {formatRs(price)}
+                                  {mult > 1 ? ` (${mult}u)` : ""}
+                                </span>
+                                {lineForUnit ? (
+                                  <span className="rounded-full bg-[#E4F774] px-1.5 py-0.2 text-[10px] font-extrabold text-[#141519]">
+                                    ×{lineForUnit.packQuantity}
+                                  </span>
+                                ) : null}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Right: 1-Shot Quantity Module: [-1] [Type Qty Input: e.g. 5, 10, 12] [+1] + Quick Presets (2, 5, 10, 12) */}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {/* Quick 1-Tap Number Pills: 2, 5, 10, 12 */}
+                          <div
+                            role="group"
+                            aria-label={`Quick quantity presets for ${medicine.name}`}
+                            className="flex items-center gap-1"
+                          >
+                            <span className="mr-0.5 text-[11px] font-bold text-[var(--text-secondary)]">
+                              Quick Qty:
+                            </span>
+                            {QUICK_QTY_PRESETS.map((presetQty) => {
+                              const isCurrentQty =
+                                currentPackQtyInCart === presetQty;
+                              return (
+                                <button
+                                  key={presetQty}
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleSetExactQuantity(
+                                      medicine,
+                                      selectedUnit,
+                                      presetQty,
+                                      true
+                                    );
+                                  }}
+                                  title={`Set ${presetQty} ${selectedUnitLabel} of ${medicine.name}`}
+                                  className={`tactile-press min-h-[34px] min-w-[34px] rounded-[9px] border px-2 font-mono text-[12px] font-extrabold tabular-nums ${
+                                    isCurrentQty
+                                      ? "border-[#141519] bg-[#E4F774] text-[#141519]"
+                                      : "border-slate-900/12 bg-white text-[#141519] hover:border-[#141519] hover:bg-[#E4F774]/50"
+                                  }`}
+                                >
+                                  {presetQty}
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {/* Minus (-1) + Direct Keyboard Qty Input Box + Plus (+1) */}
+                          <div className="flex items-center gap-1 rounded-[11px] border border-slate-900/15 bg-white p-0.5">
+                            <button
+                              type="button"
+                              disabled={currentPackQtyInCart <= 0}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleSetExactQuantity(
+                                  medicine,
+                                  selectedUnit,
+                                  Math.max(0, currentPackQtyInCart - 1),
+                                  true
+                                );
+                              }}
+                              aria-label={`Minus 1 ${selectedUnitLabel} of ${medicine.name}`}
+                              title="Minus 1 (Kam karein)"
+                              className="tactile-press flex h-8 w-8 items-center justify-center rounded-[8px] bg-rose-50 text-rose-900 hover:bg-rose-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
+                            >
+                              <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+
+                            <input
+                              ref={(el: HTMLInputElement | null) => {
+                                if (el) {
+                                  qtyInputRefs.current.set(medicine.id, el);
+                                } else {
+                                  qtyInputRefs.current.delete(medicine.id);
+                                }
+                              }}
+                              type="number"
+                              min={0}
+                              step={1}
+                              value={draftValue}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                setQtyDraftByMedId((prev) => ({
+                                  ...prev,
+                                  [medicine.id]: raw,
+                                }));
+                                const parsed = strictParseNumber(raw);
+                                if (
+                                  parsed !== null &&
+                                  Number.isInteger(parsed) &&
+                                  parsed >= 0
+                                ) {
+                                  handleSetExactQuantity(
+                                    medicine,
+                                    selectedUnit,
+                                    parsed,
+                                    false
+                                  );
+                                }
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  const parsed = strictParseNumber(draftValue);
+                                  if (parsed !== null && parsed >= 0) {
+                                    handleSetExactQuantity(
+                                      medicine,
+                                      selectedUnit,
+                                      Math.trunc(parsed),
+                                      true
+                                    );
+                                  } else {
+                                    handleAddUnitToCart(
+                                      medicine,
+                                      selectedUnit
+                                    );
+                                  }
+                                }
+                              }}
+                              aria-label={`Type exact ${selectedUnitLabel} quantity for ${medicine.name}`}
+                              placeholder="Qty"
+                              className="h-8 w-16 rounded-[7px] bg-[#F4F6F2] px-1.5 text-center font-mono text-[14px] font-extrabold tabular-nums text-[#141519] placeholder:text-[11px] placeholder:font-semibold placeholder:text-[var(--text-muted)] focus:bg-[#E4F774]/40 focus:outline-none"
                             />
-                          ) : (
-                            <PackagePlus
-                              className="h-3.5 w-3.5"
-                              aria-hidden="true"
-                            />
-                          )}
-                          <span>
-                            +{stripUnits > 1 ? stripUnits : boxUnits > 1 ? boxUnits : 10}u
-                          </span>
-                        </button>
+
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleSetExactQuantity(
+                                  medicine,
+                                  selectedUnit,
+                                  currentPackQtyInCart + 1,
+                                  true
+                                );
+                              }}
+                              aria-label={`Plus 1 ${selectedUnitLabel} of ${medicine.name}`}
+                              title={`Plus 1 ${selectedUnitLabel} (${formatRs(selectedUnitPrice)})`}
+                              className="tactile-press flex h-8 w-8 items-center justify-center rounded-[8px] bg-[#141519] text-[#E4F774] hover:bg-[#272932]"
+                            >
+                              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
                       </div>
                     </div>
                   );
                 })}
               </div>
-            ) : (
-              /* ============================================================
-               * MODE 2: PRO EXCEL MATRIX SHEET (MARG ERP / CANDELA SPREADSHEET MODE)
-               * Frozen Headers, Crisp Excel Cell Gridlines, Before -> After Stock Column
-               * ============================================================ */
-              <div className="porcelain-card overflow-hidden rounded-[20px] border border-slate-900/15">
-                <div className="mini-scrollbar max-h-[calc(100dvh-250px)] overflow-auto overscroll-contain">
-                  <table className="w-full border-collapse text-left text-[13px]">
-                    <caption className="sr-only">
-                      Excel matrix counter billing and live stock sheet
-                    </caption>
-                    <thead className="sticky top-0 z-10 bg-[#141519] text-[11px] font-extrabold uppercase tracking-wider text-white">
-                      <tr>
-                        <th className="border-r border-white/15 px-2.5 py-2.5 text-center">
-                          #
-                        </th>
-                        <th className="border-r border-white/15 px-3 py-2.5">
-                          Medicine &amp; Form
-                        </th>
-                        <th className="border-r border-white/15 px-2.5 py-2.5 text-center">
-                          In Stock
-                        </th>
-                        <th className="border-r border-white/15 px-2.5 py-2.5 text-center">
-                          After Bill
-                        </th>
-                        <th className="border-r border-white/15 px-2.5 py-2.5 text-center">
-                          Sell Unit (L / P / B)
-                        </th>
-                        <th className="border-r border-white/15 px-3 py-2.5 text-right">
-                          Rate
-                        </th>
-                        <th className="px-3 py-2.5 text-center">
-                          Quick Action
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-900/10">
-                      {filteredMedicines.map((medicine, index) => {
-                        const reserved =
-                          reservedByMedicineId.get(medicine.id) ?? 0;
-                        const remainingAvailable = Math.max(
-                          0,
-                          medicine.stockQuantity - reserved
-                        );
-                        const selectedUnit = getEffectiveSelectedUnit(
-                          medicine,
-                          remainingAvailable
-                        );
-                        const mult = getUnitMultiplier(medicine, selectedUnit);
-                        const packPrice = medicine.unitPrice * mult;
-                        const stockStatus = getStockStatus(medicine);
-                        const isOutOfStock = stockStatus === "out";
-                        const isLowStock = stockStatus === "low";
-                        const isHighlighted = index === safeHighlightedIndex;
-                        const isInCart = reserved > 0;
-                        const availableUnits = getAvailableUnits(medicine);
-                        const { urduPurpose } =
-                          getMedicineSymptomBucket(medicine);
-                        const stripUnits = getUnitMultiplier(medicine, "STRIP");
-
-                        return (
-                          <tr
-                            key={medicine.id}
-                            ref={(el: HTMLTableRowElement | null) => {
-                              if (el) {
-                                rowElementRefs.current.set(medicine.id, el);
-                              } else {
-                                rowElementRefs.current.delete(medicine.id);
-                              }
-                            }}
-                            onClick={() => setHighlightedIndex(index)}
-                            className={`transition-colors ${
-                              isInCart
-                                ? "bg-[#E4F774]/35 font-semibold"
-                                : isHighlighted
-                                  ? "bg-blue-50/90 outline-2 -outline-offset-2 outline-blue-600"
-                                  : index % 2 === 0
-                                    ? "bg-white"
-                                    : "bg-[#F7F8F6]"
-                            }`}
-                          >
-                            {/* Col 1: Excel Row # */}
-                            <td className="border-r border-slate-900/10 bg-slate-100/80 px-2 py-2 text-center font-mono text-[12px] font-bold text-[#141519]">
-                              {String(index + 1).padStart(2, "0")}
-                            </td>
-
-                            {/* Col 2: Icon + Brand + Generic + Urdu Purpose */}
-                            <td className="border-r border-slate-900/10 px-3 py-2">
-                              <div className="flex items-center gap-2.5">
-                                <MedicineStudioVisual
-                                  category={medicine.category}
-                                  isHighlighted={isHighlighted}
-                                  isInCart={isInCart}
-                                />
-                                <div className="min-w-0">
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    <span className="font-extrabold text-[#141519]">
-                                      {medicine.name}
-                                    </span>
-                                    <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-bold text-[#141519]">
-                                      {medicine.category}
-                                    </span>
-                                    {!medicine.isDiscountEligible ? (
-                                      <span className="rounded bg-slate-900/10 px-1.5 py-0.5 text-[10px] font-bold text-[#141519]">
-                                        Net
-                                      </span>
-                                    ) : null}
-                                  </div>
-                                  <div className="text-[11px] font-medium text-[var(--text-secondary)]">
-                                    {medicine.genericName} ·{" "}
-                                    <span className="font-bold text-[#141519]">
-                                      {urduPurpose}
-                                    </span>
-                                  </div>
-                                </div>
-                              </div>
-                            </td>
-
-                            {/* Col 3: Traffic-Light Live Stock Cell */}
-                            <td
-                              className={`border-r border-slate-900/10 px-2.5 py-2 text-center tabular-nums font-extrabold ${
-                                isOutOfStock
-                                  ? "bg-rose-100 text-rose-900"
-                                  : isLowStock
-                                    ? "bg-[#E4F774] text-[#141519]"
-                                    : "bg-emerald-50 text-emerald-900"
-                              }`}
-                            >
-                              <div className="text-[14px]">
-                                {medicine.stockQuantity} u
-                              </div>
-                              <div className="text-[10px] font-semibold opacity-80">
-                                {formatPackBreakdown(
-                                  medicine.stockQuantity,
-                                  medicine
-                                )}
-                              </div>
-                            </td>
-
-                            {/* Col 4: Live "After Bill" Deduction Column (10 -> 8 Rem) */}
-                            <td className="border-r border-slate-900/10 px-2.5 py-2 text-center tabular-nums">
-                              {reserved > 0 ? (
-                                <span className="inline-flex flex-col items-center rounded-lg bg-[#141519] px-2 py-1 text-[11px] font-extrabold text-[#E4F774]">
-                                  <span>
-                                    {medicine.stockQuantity} − {reserved}
-                                  </span>
-                                  <span>= {remainingAvailable} Left</span>
-                                </span>
-                              ) : (
-                                <span className="text-[12px] font-bold text-[var(--text-secondary)]">
-                                  {remainingAvailable} Left
-                                </span>
-                              )}
-                            </td>
-
-                            {/* Col 5: Inline Unit Switcher Cell */}
-                            <td className="border-r border-slate-900/10 px-2 py-2 text-center">
-                              <div className="inline-flex items-center gap-1 rounded-lg bg-slate-200/70 p-1">
-                                {availableUnits.map((u) => {
-                                  const uMult = getUnitMultiplier(medicine, u);
-                                  const active = selectedUnit === u;
-                                  const disabled =
-                                    isOutOfStock || remainingAvailable < uMult;
-                                  return (
-                                    <button
-                                      key={u}
-                                      type="button"
-                                      disabled={disabled}
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setUnitSelectionById((prev) => ({
-                                          ...prev,
-                                          [medicine.id]: u,
-                                        }));
-                                      }}
-                                      className={`rounded-md px-2 py-1 text-[11px] font-extrabold transition-colors disabled:opacity-35 ${
-                                        active
-                                          ? "bg-[#141519] text-[#E4F774]"
-                                          : "bg-white text-[#141519] hover:bg-[#E4F774]/50"
-                                      }`}
-                                    >
-                                      {getUnitLabel(medicine, u)}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </td>
-
-                            {/* Col 6: Rate Cell */}
-                            <td className="border-r border-slate-900/10 px-3 py-2 text-right tabular-nums">
-                              <div className="text-[14px] font-extrabold text-[#141519]">
-                                {formatRs(packPrice)}
-                              </div>
-                              <div className="text-[10px] font-semibold text-[var(--text-secondary)]">
-                                {formatRs(medicine.unitPrice)} / u
-                              </div>
-                            </td>
-
-                            {/* Col 7: Quick Add + Restock Cell */}
-                            <td className="px-2.5 py-2 text-center">
-                              <div className="flex items-center justify-center gap-1.5">
-                                <button
-                                  type="button"
-                                  disabled={
-                                    isOutOfStock || remainingAvailable < mult
-                                  }
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleAddUnitToCart(medicine, selectedUnit);
-                                  }}
-                                  className="tactile-press inline-flex min-h-[38px] items-center gap-1 rounded-lg bg-[#141519] px-3 text-[12px] font-extrabold text-[#E4F774] hover:bg-[#272932] disabled:cursor-not-allowed disabled:opacity-40"
-                                >
-                                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                                  <span>Add</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    const amt =
-                                      stripUnits > 1 ? stripUnits : 10;
-                                    void handleInlineQuickRestock(
-                                      medicine,
-                                      amt,
-                                      `${amt} units`
-                                    );
-                                  }}
-                                  title={`Quick restock +${stripUnits > 1 ? stripUnits : 10} units`}
-                                  className="tactile-press inline-flex min-h-[38px] items-center rounded-lg border border-emerald-700/20 bg-emerald-50 px-2 text-[11px] font-extrabold text-emerald-900 hover:bg-emerald-100"
-                                >
-                                  +{stripUnits > 1 ? stripUnits : 10}u
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
             )}
           </div>
 
-          {/* RIGHT PANE: Desktop Bill Voucher + Low-Literacy "Baqaya" (Cash Change) Calculator */}
+          {/* RIGHT PANE: Desktop Bill Voucher + Direct Qty / Minus Controls + Low-Literacy "Baqaya" Calculator */}
           <div
             ref={currentBillPanelRef}
             id="desktop-bill-panel"
@@ -1642,6 +1828,7 @@ export function DesktopCounterWorkspace({
                       discountPreset === "0" &&
                       paymentMethod === "Cash" &&
                       !cashReceivedInput &&
+                      !shortfallAlert &&
                       !billSuccessBanner) ||
                     isPassingBill
                   }
@@ -1652,7 +1839,7 @@ export function DesktopCounterWorkspace({
               </div>
             </div>
 
-            {/* Bill Items List (Spreadsheet Voucher Rows) */}
+            {/* Bill Items List with Direct Editable Qty Box + Minus (-1 / -2) & Plus (+1) */}
             {syncedCart.length === 0 ? (
               <div className="segmented-track flex flex-col items-center justify-center gap-1.5 rounded-[16px] px-4 py-6 text-center">
                 <ReceiptText
@@ -1664,114 +1851,159 @@ export function DesktopCounterWorkspace({
                   Bill Voucher is Empty
                 </p>
                 <p className="text-[12px] font-medium text-[var(--text-secondary)]">
-                  Click{" "}
-                  <strong className="text-[#141519]">+1 Loose</strong>,{" "}
-                  <strong className="text-[#141519]">+1 Tablet Pack</strong>, or{" "}
-                  <strong className="text-[#141519]">+1 Full Box</strong> on any
-                  row to add instantly.
+                  Type any quantity (e.g.{" "}
+                  <strong className="text-[#141519]">5</strong>,{" "}
+                  <strong className="text-[#141519]">10</strong>,{" "}
+                  <strong className="text-[#141519]">12</strong>) in the{" "}
+                  <strong className="text-[#141519]">Qty</strong> box or click{" "}
+                  <strong className="text-[#141519]">Quick Qty</strong> on any
+                  medicine.
                 </p>
               </div>
             ) : (
               <ul
                 ref={cartItemsListRef}
                 aria-label="Active bill line items"
-                className="mini-scrollbar flex max-h-[210px] flex-col gap-2 overflow-y-auto overscroll-contain pr-1"
+                className="mini-scrollbar flex max-h-[240px] flex-col gap-2 overflow-y-auto overscroll-contain pr-1"
               >
                 {syncedCart.map((item, idx) => {
                   const lineTotals = calculateLineTotals(item);
                   const med = medicineById.get(item.medicineId);
-                  const remainingOtherLines = med
-                    ? getRemainingAvailableUnits(med, syncedCart, item.lineId)
-                    : 0;
-                  const canIncrement =
-                    Boolean(med) &&
-                    item.baseUnitsCount + item.unitsMultiplier <=
-                      remainingOtherLines;
                   const isFresh = lastAddedLineId === item.lineId;
+                  const lineQtyDraft =
+                    billQtyDraftByLineId[item.lineId] ??
+                    String(item.packQuantity);
 
                   return (
                     <li
                       key={item.lineId}
-                      className={`porcelain-card flex items-center justify-between gap-2 rounded-[14px] px-3 py-2 transition-colors ${
+                      className={`porcelain-card flex flex-col gap-2 rounded-[14px] px-3 py-2.5 transition-colors ${
                         isFresh ? "bg-[#E4F774]/50 ring-1 ring-[#141519]" : ""
                       }`}
                     >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-mono text-[11px] font-bold text-[var(--text-secondary)]">
-                            {idx + 1}.
-                          </span>
-                          <span className="truncate text-[14px] font-extrabold text-[#141519]">
-                            {item.medicineName}
-                          </span>
-                        </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
-                          <span className="rounded-full bg-[#141519] px-2 py-0.5 font-bold text-[#E4F774]">
-                            {getUnitLabel(
-                              {
-                                unitsPerStrip:
-                                  med?.unitsPerStrip ??
-                                  item.unitsPerStrip ??
-                                  item.unitsMultiplier,
-                                category: item.category,
-                              },
-                              item.unitType
-                            )}
-                          </span>
-                          <span className="tabular-nums font-bold text-[var(--text-secondary)]">
-                            ({item.baseUnitsCount}u deducted ·{" "}
-                            {med
-                              ? `${Math.max(0, med.stockQuantity - (reservedByMedicineId.get(med.id) ?? 0))} left`
-                              : ""}
-                            )
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Quantity Stepper */}
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleUpdateQty(item.lineId, -1)}
-                          aria-label={`Decrease ${item.medicineName}`}
-                          className="tactile-press flex h-8 w-8 items-center justify-center rounded-full border border-slate-900/15 bg-white text-[#141519] hover:bg-[#141519] hover:text-white"
-                        >
-                          <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-                        <span className="min-w-[22px] text-center tabular-nums text-[14px] font-extrabold text-[#141519]">
-                          {item.packQuantity}
-                        </span>
-                        <button
-                          type="button"
-                          disabled={!canIncrement}
-                          onClick={() => handleUpdateQty(item.lineId, 1)}
-                          aria-label={`Increase ${item.medicineName}`}
-                          className="tactile-press flex h-8 w-8 items-center justify-center rounded-full border border-slate-900/15 bg-white text-[#141519] hover:bg-[#141519] hover:text-white disabled:opacity-35"
-                        >
-                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-                      </div>
-
-                      {/* Net Total + Remove */}
-                      <div className="flex items-center gap-2">
-                        <div className="text-right tabular-nums">
-                          <div className="text-[14px] font-extrabold text-[#141519]">
-                            {formatRs(lineTotals.netTotal)}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono text-[11px] font-bold text-[var(--text-secondary)]">
+                              {idx + 1}.
+                            </span>
+                            <span className="truncate text-[14px] font-extrabold text-[#141519]">
+                              {item.medicineName}
+                            </span>
                           </div>
-                          {lineTotals.discountAmount > 0 ? (
-                            <div className="text-[10px] text-[var(--text-muted)] line-through">
-                              {formatRs(lineTotals.grossTotal)}
-                            </div>
-                          ) : null}
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                            <span className="rounded-full bg-[#141519] px-2 py-0.5 font-bold text-[#E4F774]">
+                              {getUnitLabel(
+                                {
+                                  unitsPerStrip:
+                                    med?.unitsPerStrip ??
+                                    item.unitsPerStrip ??
+                                    item.unitsMultiplier,
+                                  category: item.category,
+                                },
+                                item.unitType
+                              )}
+                            </span>
+                            <span className="tabular-nums font-bold text-[var(--text-secondary)]">
+                              ({item.baseUnitsCount}u deducted ·{" "}
+                              {med
+                                ? `${Math.max(0, med.stockQuantity - (reservedByMedicineId.get(med.id) ?? 0))} left in stock`
+                                : ""}
+                              )
+                            </span>
+                          </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveLine(item.lineId)}
-                          aria-label={`Remove ${item.medicineName}`}
-                          className="tactile-press flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-rose-100 hover:text-rose-700"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
+
+                        <div className="flex items-center gap-2">
+                          <div className="text-right tabular-nums">
+                            <div className="text-[15px] font-extrabold text-[#141519]">
+                              {formatRs(lineTotals.netTotal)}
+                            </div>
+                            {lineTotals.discountAmount > 0 ? (
+                              <div className="text-[10px] text-[var(--text-muted)] line-through">
+                                {formatRs(lineTotals.grossTotal)}
+                              </div>
+                            ) : null}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveLine(item.lineId)}
+                            aria-label={`Remove ${item.medicineName}`}
+                            className="tactile-press flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-rose-100 hover:text-rose-700"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Bottom Row of Bill Item: Quick Minus (-2, -1) + Editable Direct Qty Input + Plus (+1, +2) */}
+                      <div className="flex items-center justify-between gap-2 border-t border-slate-900/6 pt-1.5">
+                        <span className="text-[11px] font-bold text-[var(--text-secondary)]">
+                          Adjust / Minus Qty:
+                        </span>
+
+                        <div className="flex items-center gap-1">
+                          {item.packQuantity > 2 ? (
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateQty(item.lineId, -2)}
+                              title="Minus 2 tablets/units"
+                              className="tactile-press h-7 rounded-lg border border-rose-600/25 bg-rose-50 px-2 font-mono text-[11px] font-extrabold text-rose-900 hover:bg-rose-600 hover:text-white"
+                            >
+                              −2
+                            </button>
+                          ) : null}
+
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateQty(item.lineId, -1)}
+                            aria-label={`Minus 1 from ${item.medicineName}`}
+                            title="Minus 1 (Kam karein)"
+                            className="tactile-press flex h-7 w-7 items-center justify-center rounded-lg border border-rose-600/25 bg-rose-50 text-rose-900 hover:bg-rose-600 hover:text-white"
+                          >
+                            <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+
+                          <input
+                            type="number"
+                            min={0}
+                            step={1}
+                            value={lineQtyDraft}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              setBillQtyDraftByLineId((prev) => ({
+                                ...prev,
+                                [item.lineId]: raw,
+                              }));
+                              const parsed = strictParseNumber(raw);
+                              if (
+                                med &&
+                                parsed !== null &&
+                                Number.isInteger(parsed) &&
+                                parsed >= 0
+                              ) {
+                                handleSetExactQuantity(
+                                  med,
+                                  item.unitType,
+                                  parsed,
+                                  false
+                                );
+                              }
+                            }}
+                            aria-label={`Bill quantity for ${item.medicineName}`}
+                            className="h-7 w-14 rounded-lg border border-slate-900/15 bg-white px-1 text-center font-mono text-[13px] font-extrabold tabular-nums text-[#141519] focus:border-[#141519] focus:outline-none"
+                          />
+
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateQty(item.lineId, 1)}
+                            aria-label={`Plus 1 to ${item.medicineName}`}
+                            title="Plus 1"
+                            className="tactile-press flex h-7 w-7 items-center justify-center rounded-lg bg-[#141519] text-[#E4F774] hover:bg-[#272932]"
+                          >
+                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
                       </div>
                     </li>
                   );
@@ -1779,7 +2011,7 @@ export function DesktopCounterWorkspace({
               </ul>
             )}
 
-            {/* Selective Discount Presets (Auto-clears to 0% after Pass Bill or Clear or Toggle) */}
+            {/* Selective Discount Presets */}
             <div className="flex flex-col gap-2 border-t border-slate-900/8 pt-3">
               <div className="flex items-center justify-between">
                 <span className="text-[13px] font-extrabold text-[#141519]">
@@ -1892,7 +2124,7 @@ export function DesktopCounterWorkspace({
               </div>
             </div>
 
-            {/* LOW-LITERACY "BAQAYA" (CASH RECEIVED -> CHANGE TO RETURN) CALCULATOR */}
+            {/* LOW-LITERACY "BAQAYA" CALCULATOR + "CUSTOMER HAS LESS CASH (AUTO-MINUS TABLETS)" HELPER */}
             {paymentMethod === "Cash" ? (
               <div className="rounded-[16px] border border-slate-900/12 bg-[#F4F6F2] p-3">
                 <div className="flex items-center justify-between gap-2">
@@ -1974,18 +2206,54 @@ export function DesktopCounterWorkspace({
                   >
                     <span className="text-[10px] font-bold uppercase opacity-85">
                       {cashChangeSummary.shortfall > 0
-                        ? "More Cash Needed"
+                        ? "Customer Cash Short"
                         : "Change (Baqaya Wapsi)"}
                     </span>
                     <span className="tabular-nums text-[17px] font-extrabold leading-tight">
                       {!cashChangeSummary.hasInput
                         ? "Rs. 0"
                         : cashChangeSummary.shortfall > 0
-                          ? formatRs(cashChangeSummary.shortfall)
+                          ? `-${formatRs(cashChangeSummary.shortfall)}`
                           : formatRs(cashChangeSummary.changeToReturn)}
                     </span>
                   </div>
                 </div>
+
+                {/* Smart Auto-Minus Suggestion When Customer Has Less Money! */}
+                {cashChangeSummary.budgetFitSuggestion ? (
+                  <div className="mt-2 flex flex-col gap-1.5 rounded-xl border border-amber-500/40 bg-amber-50 p-2.5 text-[12px] text-amber-950">
+                    <div className="font-bold">
+                      💡 Customer ke paas{" "}
+                      <strong>{formatRs(cashChangeSummary.received)}</strong>{" "}
+                      hain ({formatRs(cashChangeSummary.shortfall)} kam):
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const sug = cashChangeSummary.budgetFitSuggestion;
+                        if (!sug) return;
+                        const med = medicineById.get(sug.medicineId);
+                        if (!med) return;
+                        handleSetExactQuantity(
+                          med,
+                          sug.unitType,
+                          sug.affordableQty,
+                          true
+                        );
+                      }}
+                      className="tactile-press inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-lg bg-[#141519] px-3 py-1 text-[11px] font-extrabold text-[#E4F774]"
+                    >
+                      <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>
+                        Minus {cashChangeSummary.budgetFitSuggestion.unitsToMinus}{" "}
+                        from {cashChangeSummary.budgetFitSuggestion.medicineName}{" "}
+                        → Set {cashChangeSummary.budgetFitSuggestion.affordableQty}{" "}
+                        ({formatRs(cashChangeSummary.budgetFitSuggestion.newTotalRs)}
+                        )
+                      </span>
+                    </button>
+                  </div>
+                ) : null}
               </div>
             ) : null}
 
@@ -2089,15 +2357,16 @@ export function DesktopCounterWorkspace({
               <strong className="text-[#E4F774]">F2 /</strong> Search Medicine
             </span>
             <span>
-              <strong className="text-[#E4F774]">↑↓</strong> Select Row
+              <strong className="text-[#E4F774]">↑↓ + Enter</strong> Focus
+              Direct Qty Input
             </span>
             <span>
-              <strong className="text-[#E4F774]">L / P / B</strong> Add Loose /
-              Pack / Box
+              <strong className="text-[#E4F774]">Type 5, 10, 12…</strong> Set
+              Tablets in 1 Shot
             </span>
             <span>
-              <strong className="text-[#E4F774]">F4</strong> Toggle Smart Visual
-              Strips ↔ Excel Sheet
+              <strong className="text-[#E4F774]">− / −2</strong> Minus Tablets if
+              Customer Has Less Cash
             </span>
             <span>
               <strong className="text-[#E4F774]">F5 / F6 / F7</strong> Cash /
