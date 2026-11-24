@@ -1113,7 +1113,7 @@ export function PosTerminal({
                               : ""
                         }`}
                       >
-                        {/* Image 2 Animmasterlib Studio Product Visual Stage */}
+                        {/* Compact Non-Overlapping Studio Header: Icon + Category on Left, Clear Stock Numbers & Meter on Right */}
                         <div
                           ref={(el: HTMLDivElement | null) => {
                             if (el) {
@@ -1122,52 +1122,67 @@ export function PosTerminal({
                               visualStageRefs.current.delete(medicine.id);
                             }
                           }}
-                          className="relative"
+                          className="flex items-center justify-between gap-3 rounded-[16px] border border-slate-900/6 bg-[#EFF1ED]/85 px-3 py-2.5"
                         >
-                          <MedicineStudioVisual
-                            category={medicine.category}
-                            isHighlighted={isHighlighted}
-                            isInCart={isInCart}
-                          />
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <MedicineStudioVisual
+                              category={medicine.category}
+                              isHighlighted={isHighlighted}
+                              isInCart={isInCart}
+                            />
+                            <div className="flex flex-col items-start gap-1">
+                              <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#141519] shadow-2xs">
+                                {medicine.category}
+                              </span>
+                              {!medicine.isDiscountEligible ? (
+                                <span className="rounded-full border border-slate-900/10 bg-white/80 px-2 py-0.5 text-[10px] font-semibold text-[#272932]">
+                                  Net Rate
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
 
-                          {/* Floating Category Pill Top-Left */}
-                          <span className="absolute left-2.5 top-2.5 rounded-full bg-white/92 px-2.5 py-0.5 text-[11px] font-bold text-[#141519] shadow-2xs">
-                            {medicine.category}
-                          </span>
-
-                          {/* Floating Stock Status Pill Top-Right */}
-                          <div className="absolute right-2.5 top-2.5 flex items-center gap-1.5">
+                          {/* Unobstructed Stock Numbers & Status Pill Top-Right */}
+                          <div className="flex shrink-0 flex-col items-end gap-1.5">
                             {isOutOfStock ? (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--status-rose-border)] bg-[var(--status-rose-bg)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--status-rose-text)]">
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--status-rose-border)] bg-[var(--status-rose-bg)] px-3 py-1 text-[12px] font-extrabold text-[var(--status-rose-text)]">
                                 <AlertTriangle
                                   strokeWidth={2}
-                                  className="h-3 w-3 text-[var(--status-rose)]"
+                                  className="h-3.5 w-3.5 text-[var(--status-rose)]"
                                   aria-hidden="true"
                                 />
-                                Out of stock
+                                Out of stock (0)
                               </span>
                             ) : isLowStock ? (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-[#141519]/20 bg-[#E4F774] px-2.5 py-0.5 tabular-nums text-[11px] font-bold text-[#141519] shadow-2xs">
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[#141519]/25 bg-[#E4F774] px-3 py-1 tabular-nums text-[12px] font-extrabold text-[#141519] shadow-2xs">
                                 <AlertTriangle
                                   strokeWidth={2}
-                                  className="h-3 w-3 text-[#141519]"
+                                  className="h-3.5 w-3.5 text-[#141519]"
                                   aria-hidden="true"
                                 />
                                 {medicine.stockQuantity} left
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-0.5 tabular-nums text-[11px] font-bold text-[#141519] shadow-2xs">
+                              <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-900/8 bg-white px-3 py-1 tabular-nums text-[12px] font-extrabold text-[#141519] shadow-2xs">
                                 <span
                                   aria-hidden="true"
-                                  className="h-1.5 w-1.5 rounded-full bg-[#16A34A]"
+                                  className="h-2 w-2 rounded-full bg-[#16A34A]"
                                 />
                                 {medicine.stockQuantity} in stock
                               </span>
                             )}
+
+                            <CapsuleStockMeter
+                              current={medicine.stockQuantity}
+                              max={fullBoxCap}
+                              segments={6}
+                              status={stockStatus}
+                              size="sm"
+                            />
                           </div>
                         </div>
 
-                        {/* Title + Generic + Capsule Stock Meter Row */}
+                        {/* Title + Generic + Pack Breakdown + Reserved Status Row */}
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
@@ -1182,7 +1197,7 @@ export function PosTerminal({
                             <p className="mt-0.5 truncate text-[13px] font-medium text-[var(--text-secondary)]">
                               {medicine.genericName}
                             </p>
-                            <p className="mt-1 tabular-nums text-[12px] font-semibold text-[var(--text-muted)]">
+                            <p className="mt-1 tabular-nums text-[12px] font-bold text-[#141519]/80">
                               {formatPackBreakdown(
                                 medicine.stockQuantity,
                                 medicine
@@ -1190,27 +1205,13 @@ export function PosTerminal({
                             </p>
                           </div>
 
-                          <div className="flex shrink-0 flex-col items-end gap-1.5">
-                            <CapsuleStockMeter
-                              current={medicine.stockQuantity}
-                              max={fullBoxCap}
-                              segments={6}
-                              status={stockStatus}
-                              size="sm"
-                            />
-
-                            {reserved > 0 ? (
-                              <span className="rounded-full bg-[#141519] px-2.5 py-0.5 tabular-nums text-[11px] font-bold text-[#E4F774]">
+                          {reserved > 0 ? (
+                            <div className="flex shrink-0 flex-col items-end">
+                              <span className="rounded-full bg-[#141519] px-2.5 py-1 tabular-nums text-[11px] font-bold text-[#E4F774]">
                                 {reserved} in bill · {remainingAvailable} avail
                               </span>
-                            ) : null}
-
-                            {!medicine.isDiscountEligible ? (
-                              <span className="rounded-full border border-slate-900/10 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#272932]">
-                                Net Rate
-                              </span>
-                            ) : null}
-                          </div>
+                            </div>
+                          ) : null}
                         </div>
 
                         {/* English Unit Switcher (Loose / Tablet Pack / Full Box) */}

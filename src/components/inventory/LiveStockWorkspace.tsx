@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { GlassSurface } from "@/components/layout/GlassSurface";
+import { MedicineStudioVisual } from "@/components/pos/MedicineAndPaymentVisuals";
 import {
   formatPackBreakdown,
   formatRs,
@@ -414,29 +415,32 @@ export function LiveStockWorkspace({
                 as="article"
                 className="flex flex-col justify-between gap-4"
               >
-                {/* Top Row: Name + Badges + Stock Numbers */}
+                {/* Top Row: Compact Category Icon + Name + Badges + Clear Stock Numbers */}
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-[17px] font-semibold text-[var(--text-primary)]">
-                        {med.name}
-                      </h2>
-                      <span className="rounded-full border border-slate-900/10 bg-slate-100/80 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-strong-muted)]">
-                        {med.category}
-                      </span>
-                      {med.isDiscountEligible ? (
-                        <span className="rounded-full border border-[var(--accent-emerald-border)] bg-[var(--accent-emerald-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-emerald-text)]">
-                          Discountable
+                  <div className="flex min-w-0 items-start gap-3">
+                    <MedicineStudioVisual category={med.category} />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-[17px] font-semibold text-[var(--text-primary)]">
+                          {med.name}
+                        </h2>
+                        <span className="rounded-full border border-slate-900/10 bg-slate-100/80 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-strong-muted)]">
+                          {med.category}
                         </span>
-                      ) : (
-                        <span className="rounded-full border border-slate-900/10 bg-slate-100/80 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)]">
-                          Net Rate
-                        </span>
-                      )}
+                        {med.isDiscountEligible ? (
+                          <span className="rounded-full border border-[var(--accent-emerald-border)] bg-[var(--accent-emerald-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-emerald-text)]">
+                            Discountable
+                          </span>
+                        ) : (
+                          <span className="rounded-full border border-slate-900/10 bg-slate-100/80 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)]">
+                            Net Rate
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1 text-[14px] font-medium text-[var(--text-secondary)]">
+                        {med.genericName}
+                      </p>
                     </div>
-                    <p className="mt-1 text-[14px] font-medium text-[var(--text-secondary)]">
-                      {med.genericName}
-                    </p>
                   </div>
 
                   {/* Stock Status & Base Units */}
