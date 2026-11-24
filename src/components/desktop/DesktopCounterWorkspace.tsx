@@ -101,6 +101,9 @@ export interface DesktopCounterWorkspaceProps {
     medicineId: string,
     deltaBaseUnits: number
   ) => Promise<{ ok: true } | { ok: false; error: string }>;
+  onReturnBill?: (
+    saleId: string
+  ) => Promise<{ ok: true; invoiceNumber: string } | { ok: false; error: string }>;
   onPrintReceipt: (sale: SaleRecord) => void;
 }
 
@@ -289,8 +292,10 @@ export function DesktopCounterWorkspace({
   onResetDemo,
   onPassBill,
   onRestock,
+  onReturnBill,
   onPrintReceipt,
 }: DesktopCounterWorkspaceProps) {
+  const [returningSaleId, setReturningSaleId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<
     "All" | MedicineCategory
@@ -1065,7 +1070,7 @@ export function DesktopCounterWorkspace({
               href="/"
               className="tactile-press inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-white px-3.5 text-[12px] font-extrabold text-[#141519] hover:bg-[#E4F774]"
             >
-              <span>Web Dashboard</span>
+              <span>Owner Admin Portal</span>
             </Link>
           </div>
         </header>
@@ -2347,6 +2352,112 @@ export function DesktopCounterWorkspace({
                 ) : null}
               </button>
             </div>
+
+            {/* RECENT BILLS & 1-CLICK BILL RETURN (BILL WAPSI -> AUTO ADD BACK TO INVENTORY) */}
+            {sales.length > 0 ? (
+              <div className="flex flex-col gap-2 border-t border-slate-900/10 pt-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[12px] font-extrabold uppercase tracking-wider text-[#141519]">
+                    Recent Bills &amp; Bill Return (Wapsi)
+                  </span>
+                  <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                    Restores stock automatically
+                  </span>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  {sales.slice(0, 3).map((sale) => {
+                    const isReturned = sale.status === "RETURNED";
+                    const isReturning = returningSaleId === sale.id;
+                    const totalUnitsInBill = sale.items.reduce(
+                      (acc, it) => acc + it.baseUnitsDeducted,
+                      0
+                    );
+                    const itemsPreview = sale.items
+                      .map((it) => `${it.medicineName} (${it.baseUnitsDeducted}u)`)
+                      .join(", ");
+
+                    return (
+                      <div
+                        key={sale.id}
+                        className={`flex flex-wrap items-center justify-between gap-2 rounded-[14px] border px-3 py-2 text-[12px] ${
+                          isReturned
+                            ? "border-slate-900/10 bg-slate-100/80 opacity-75"
+                            : "border-slate-900/10 bg-white"
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono font-extrabold text-[#141519]">
+                              {sale.invoiceNumber}
+                            </span>
+                            <span className="tabular-nums font-extrabold text-[#141519]">
+                              · {formatRs(sale.totalAmount)}
+                            </span>
+                            {isReturned ? (
+                              <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-extrabold text-amber-950">
+                                RETURNED (+{totalUnitsInBill}u Restored)
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className="truncate text-[11px] font-medium text-[var(--text-secondary)]">
+                            {itemsPreview}
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onPrintReceipt(sale)}
+                            title="View / Print Receipt"
+                            className="tactile-press inline-flex min-h-[32px] items-center gap-1 rounded-full border border-slate-900/12 bg-[#F4F6F2] px-2.5 text-[11px] font-bold text-[#141519] hover:bg-slate-200"
+                          >
+                            <Printer className="h-3 w-3" aria-hidden="true" />
+                            <span>Slip</span>
+                          </button>
+
+                          {!isReturned && onReturnBill ? (
+                            <button
+                              type="button"
+                              disabled={isReturning}
+                              onClick={async () => {
+                                setReturningSaleId(sale.id);
+                                const res = await onReturnBill(sale.id);
+                                setReturningSaleId(null);
+                                if (!res.ok) {
+                                  playPosTone("warn");
+                                  setBillError(res.error);
+                                } else {
+                                  playPosTone("checkout");
+                                  setBillSuccessBanner(
+                                    `${sale.invoiceNumber} Returned (Wapsi) · +${totalUnitsInBill} units restored back to inventory!`
+                                  );
+                                }
+                              }}
+                              title={`Return ${sale.invoiceNumber} and add +${totalUnitsInBill} units back into stock`}
+                              className="tactile-press inline-flex min-h-[32px] items-center gap-1 rounded-full bg-rose-600 px-2.5 text-[11px] font-extrabold text-white hover:bg-rose-700 disabled:opacity-50"
+                            >
+                              {isReturning ? (
+                                <Loader2
+                                  className="h-3 w-3 animate-spin"
+                                  aria-hidden="true"
+                                />
+                              ) : (
+                                <RotateCcw
+                                  className="h-3 w-3"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <span>Return (+{totalUnitsInBill}u)</span>
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
           </div>
         </div>
 

@@ -2,38 +2,35 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AlertTriangle, CheckCircle2, X } from "lucide-react";
+import { OwnerMobileAdminApp } from "@/components/admin/OwnerMobileAdminApp";
 import { BillsHistoryWorkspace } from "@/components/bills/BillsHistoryWorkspace";
 import {
   LiveStockWorkspace,
   type InventoryFilter,
 } from "@/components/inventory/LiveStockWorkspace";
-import { AppHeader, ObsidianSidebarRail } from "@/components/layout/AppHeader";
-import { PosTerminal } from "@/components/pos/PosTerminal";
+import {
+  AppHeader,
+  ObsidianSidebarRail,
+  type AdminDeviceMode,
+} from "@/components/layout/AppHeader";
 import { ThermalReceiptDialog } from "@/components/pos/ThermalReceiptDialog";
 import {
   deleteServerMedicine,
   fetchServerPosState,
-  postServerPassBill,
   postServerResetDemo,
   postServerRestock,
+  postServerReturnBill,
   saveServerMedicine,
   type BackendSyncStatus,
 } from "@/lib/pos-api-client";
 import {
   countLowAndOutStock,
-  generateNextInvoiceNumber,
   isSameLocalDay,
   roundCurrency,
   type MedicineUpsertInput,
-  type PassBillResult,
 } from "@/lib/pos-engine";
 import { posRepository, sanitizePosSnapshot } from "@/lib/store-repository";
-import type {
-  ActiveTab,
-  CartItem,
-  PaymentMethod,
-  SaleRecord,
-} from "@/types/pos";
+import type { ActiveTab, SaleRecord } from "@/types/pos";
 
 const subscribePosStore = (onStoreChange: () => void) =>
   posRepository.subscribe(() => onStoreChange());
@@ -49,9 +46,13 @@ export type InventoryMutationResult =
   | { ok: false; error: string };
 
 export default function HomePage() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>("pos");
+  // Store Owner Admin Portal defaults directly to Live Stock (no customer checkout on Web)
+  const [activeTab, setActiveTab] = useState<ActiveTab>("inventory");
+  const [adminDeviceMode, setAdminDeviceMode] =
+    useState<AdminDeviceMode>("web");
   const [inventoryFilterOverride, setInventoryFilterOverride] =
     useState<InventoryFilter>("all");
+
   const snapshot = useSyncExternalStore(
     subscribePosStore,
     getPosClientSnapshot,
@@ -141,7 +142,7 @@ export default function HomePage() {
     if (!hasMounted) return 0;
     let sum = 0;
     for (const sale of sales) {
-      if (isSameLocalDay(sale.createdAt)) {
+      if (sale.status !== "RETURNED" && isSameLocalDay(sale.createdAt)) {
         sum += sale.totalAmount;
       }
     }
@@ -152,39 +153,6 @@ export default function HomePage() {
     () => countLowAndOutStock(medicines),
     [medicines]
   );
-
-  const nextInvoiceNumber = useMemo(
-    () =>
-      hasMounted ? generateNextInvoiceNumber(sales) : "INV-2026-0003",
-    [hasMounted, sales]
-  );
-
-  const handlePassBill = async (payload: {
-    cart: CartItem[];
-    presetDiscountRate: number;
-    paymentMethod: PaymentMethod;
-    discountLabel: string;
-  }): Promise<PassBillResult> => {
-    setGlobalErrorToast(null);
-    const outcome = await postServerPassBill(payload);
-
-    if (!outcome.ok) {
-      if (outcome.networkFailure) {
-        setSyncStatus("offline");
-      }
-      return { ok: false, error: outcome.error };
-    }
-
-    posRepository.applyExternalSnapshot(outcome.snapshot);
-    setSyncStatus("live");
-    setReceiptSale(outcome.sale);
-
-    return {
-      ok: true,
-      medicines: outcome.snapshot.medicines,
-      sale: outcome.sale,
-    };
-  };
 
   const handleRestock = async (
     medicineId: string,
@@ -230,6 +198,23 @@ export default function HomePage() {
     return { ok: true };
   };
 
+  const handleReturnBill = async (
+    saleId: string
+  ): Promise<{ ok: true; invoiceNumber: string } | { ok: false; error: string }> => {
+    setGlobalErrorToast(null);
+    const outcome = await postServerReturnBill(saleId);
+    if (!outcome.ok) {
+      if (outcome.networkFailure) setSyncStatus("offline");
+      return { ok: false, error: outcome.error };
+    }
+    posRepository.applyExternalSnapshot(outcome.snapshot);
+    setSyncStatus("live");
+    return {
+      ok: true,
+      invoiceNumber: outcome.sale?.invoiceNumber ?? saleId,
+    };
+  };
+
   const handleResetDemo = async () => {
     if (isResetting) return;
     setIsResetting(true);
@@ -265,7 +250,6 @@ export default function HomePage() {
 
   return (
     <>
-      {/* Outer Sage-Eucalyptus Frame + Rounded Alabaster Board Shell (Image 1 Reference) */}
       <div className="no-print mx-auto flex min-h-screen w-full max-w-[1520px] flex-1 flex-col p-2 sm:p-4 lg:p-5">
         <div className="medpulse-board-shell flex flex-1 flex-col gap-4 rounded-[26px] p-3 sm:rounded-[32px] sm:p-5 lg:flex-row lg:gap-6 lg:p-6">
           {/* Left Vertical Obsidian Sidebar Dock */}
@@ -277,11 +261,13 @@ export default function HomePage() {
             onResetDemo={handleResetDemo}
           />
 
-          {/* Main Workspace Canvas inside the Framed Board */}
+          {/* Main Owner Admin Workspace Canvas inside the Framed Board */}
           <div className="flex min-w-0 flex-1 flex-col gap-5">
             <AppHeader
               activeTab={activeTab}
               onTabChange={setActiveTab}
+              adminDeviceMode={adminDeviceMode}
+              onAdminDeviceModeChange={setAdminDeviceMode}
               todaySalesRs={todaySalesRs}
               lowStockCount={lowStockCount}
               syncStatus={syncStatus}
@@ -295,40 +281,37 @@ export default function HomePage() {
             />
 
             <main className="flex-1">
-              <div
-                hidden={activeTab !== "pos"}
-                aria-hidden={activeTab !== "pos"}
-              >
-                <PosTerminal
-                  key={posResetKey}
-                  isActive={activeTab === "pos"}
+              {adminDeviceMode === "mobile" ? (
+                <OwnerMobileAdminApp
                   medicines={medicines}
+                  sales={sales}
                   todaySalesRs={todaySalesRs}
                   lowStockCount={lowStockCount}
-                  nextInvoiceNumber={nextInvoiceNumber}
-                  onLowStockClick={handleLowStockJump}
-                  onPassBill={handlePassBill}
-                />
-              </div>
-
-              {activeTab === "inventory" ? (
-                <LiveStockWorkspace
-                  key={`inventory-${posResetKey}-${inventoryFilterOverride}`}
-                  initialFilter={inventoryFilterOverride}
-                  medicines={medicines}
+                  syncStatus={syncStatus}
                   onRestock={handleRestock}
                   onSaveMedicine={handleSaveMedicine}
-                  onRemoveMedicine={handleRemoveMedicine}
+                  onReturnBill={handleReturnBill}
+                  onPrintReceipt={(sale) => setReceiptSale(sale)}
+                  onSwitchToWebView={() => setAdminDeviceMode("web")}
                 />
-              ) : null}
-
-              {activeTab === "bills" ? (
+              ) : activeTab === "bills" ? (
                 <BillsHistoryWorkspace
                   key={`bills-${posResetKey}`}
                   sales={sales}
                   onPrintReceipt={(sale) => setReceiptSale(sale)}
+                  onReturnBill={handleReturnBill}
                 />
-              ) : null}
+              ) : (
+                <LiveStockWorkspace
+                  key={`inventory-${posResetKey}-${inventoryFilterOverride}`}
+                  initialFilter={inventoryFilterOverride}
+                  medicines={medicines}
+                  todaySalesRs={todaySalesRs}
+                  onRestock={handleRestock}
+                  onSaveMedicine={handleSaveMedicine}
+                  onRemoveMedicine={handleRemoveMedicine}
+                />
+              )}
             </main>
           </div>
         </div>

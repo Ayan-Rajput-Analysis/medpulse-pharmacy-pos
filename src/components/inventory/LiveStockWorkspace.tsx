@@ -6,15 +6,23 @@ import {
   Check,
   Edit3,
   Loader2,
+  Minus,
+  Monitor,
   Package,
   PackagePlus,
   Plus,
   Search,
+  Sparkles,
   Trash2,
+  TrendingUp,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import { GlassSurface } from "@/components/layout/GlassSurface";
-import { MedicineStudioVisual } from "@/components/pos/MedicineAndPaymentVisuals";
+import {
+  CapsuleStockMeter,
+  MedicineStudioVisual,
+} from "@/components/pos/MedicineAndPaymentVisuals";
 import {
   formatPackBreakdown,
   formatRs,
@@ -29,11 +37,17 @@ import {
   type MedicineSaveOutcome,
 } from "./MedicineFormDialog";
 
-export type InventoryFilter = "all" | "low" | "out" | "non-discountable";
+export type InventoryFilter =
+  | "all"
+  | "high"
+  | "low"
+  | "out"
+  | "non-discountable";
 
 export interface LiveStockWorkspaceProps {
   initialFilter?: InventoryFilter;
   medicines: Medicine[];
+  todaySalesRs?: number;
   onRestock: (
     medicineId: string,
     deltaBaseUnits: number
@@ -50,6 +64,7 @@ export interface LiveStockWorkspaceProps {
 export function LiveStockWorkspace({
   initialFilter = "all",
   medicines,
+  todaySalesRs = 0,
   onRestock,
   onSaveMedicine,
   onRemoveMedicine,
@@ -77,6 +92,7 @@ export function LiveStockWorkspace({
   );
 
   const counts = useMemo(() => {
+    let high = 0;
     let low = 0;
     let out = 0;
     let nonDiscountable = 0;
@@ -85,6 +101,7 @@ export function LiveStockWorkspace({
     for (const med of activeMedicines) {
       totalUnits += med.stockQuantity;
       const status = getStockStatus(med);
+      if (status === "healthy") high += 1;
       if (status === "low") low += 1;
       if (status === "out") out += 1;
       if (!med.isDiscountEligible) nonDiscountable += 1;
@@ -92,6 +109,7 @@ export function LiveStockWorkspace({
 
     return {
       all: activeMedicines.length,
+      high,
       low,
       out,
       nonDiscountable,
@@ -102,6 +120,8 @@ export function LiveStockWorkspace({
   const filteredMedicines = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return activeMedicines.filter((med) => {
+      if (activeFilter === "high" && getStockStatus(med) !== "healthy")
+        return false;
       if (activeFilter === "low" && getStockStatus(med) !== "low") return false;
       if (activeFilter === "out" && getStockStatus(med) !== "out") return false;
       if (activeFilter === "non-discountable" && med.isDiscountEligible) {
@@ -121,7 +141,8 @@ export function LiveStockWorkspace({
     label: string;
     count: number;
   }> = [
-    { id: "all", label: "All", count: counts.all },
+    { id: "all", label: "All Stock", count: counts.all },
+    { id: "high", label: "High / Healthy Stock", count: counts.high },
     { id: "low", label: "Low Stock", count: counts.low },
     { id: "out", label: "Out of Stock", count: counts.out },
     {
@@ -175,10 +196,16 @@ export function LiveStockWorkspace({
       return;
     }
 
-    setStatusMessage(`Restocked ${med.name}: +${delta} units (${label}).`);
+    const sign = delta > 0 ? `+${delta}` : `${delta}`;
+    setStatusMessage(
+      `${delta > 0 ? "Added to" : "Minused from"} ${med.name}: ${sign} units (${label}).`
+    );
   };
 
-  const handleCustomRestockSubmit = async (med: Medicine) => {
+  const handleCustomRestockSubmit = async (
+    med: Medicine,
+    direction: "add" | "minus" = "add"
+  ) => {
     const trimmed = customRestockQty.trim();
     const qty = trimmed === "" ? NaN : Number(trimmed);
     if (!Number.isInteger(qty) || qty <= 0 || qty > 1_000_000) {
@@ -188,9 +215,10 @@ export function LiveStockWorkspace({
       return;
     }
 
+    const signedDelta = direction === "minus" ? -qty : qty;
     setBusyMedicineId(med.id);
     setErrorMessage(null);
-    const outcome = await onRestock(med.id, qty);
+    const outcome = await onRestock(med.id, signedDelta);
     setBusyMedicineId(null);
 
     if (!outcome.ok) {
@@ -200,7 +228,11 @@ export function LiveStockWorkspace({
 
     setCustomRestockId(null);
     setCustomRestockError(null);
-    setStatusMessage(`Restocked ${med.name}: +${qty} base units.`);
+    setStatusMessage(
+      direction === "minus"
+        ? `Minused −${qty} base units from ${med.name}.`
+        : `Added +${qty} base units to ${med.name}.`
+    );
   };
 
   const handleConfirmRemove = async (med: Medicine) => {
@@ -224,23 +256,131 @@ export function LiveStockWorkspace({
 
   return (
     <section
-      aria-label="Live Stock workspace"
-      className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 pb-10 pt-5 sm:px-6"
+      aria-label="Owner Admin Live Stock workspace"
+      className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 pb-10 pt-2"
     >
+      {/* OWNER ADMIN 3-CARD BENTO COMMAND OVERVIEW (High Stock vs Low Stock vs Live Counter Sync) */}
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+        {/* Bento 1: High / Healthy Stock Card */}
+        <div className="porcelain-card flex flex-col justify-between gap-3 rounded-[22px] p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#141519]">
+              <TrendingUp className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+              <span>High / Healthy Stock</span>
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setActiveFilter(activeFilter === "high" ? "all" : "high")
+              }
+              className="rounded-full bg-emerald-100 px-2.5 py-0.5 tabular-nums text-[11px] font-extrabold text-emerald-900 hover:bg-emerald-200"
+            >
+              {counts.high} High Stock
+            </button>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <span className="tabular-nums text-[30px] font-extrabold leading-none tracking-[-0.03em] text-[#141519]">
+              {counts.high}
+            </span>
+            <span className="tabular-nums text-[13px] font-semibold text-[var(--text-secondary)]">
+              / {counts.all} medicines healthy ·{" "}
+              {counts.totalUnits.toLocaleString("en-PK")} units
+            </span>
+          </div>
+          <CapsuleStockMeter
+            current={counts.high}
+            max={counts.all}
+            segments={8}
+            size="lg"
+          />
+        </div>
+
+        {/* Bento 2: Volt-Lime Low & Out of Stock Alert Card (#E4F774) */}
+        <div className="volt-bento-card flex flex-col justify-between gap-3 rounded-[22px] p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#141519]">
+              <AlertTriangle className="h-4 w-4 text-[#141519]" aria-hidden="true" />
+              <span>Low &amp; Empty Stock</span>
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setActiveFilter(activeFilter === "low" ? "out" : "low")
+              }
+              className="rounded-full bg-white/95 px-2.5 py-0.5 tabular-nums text-[11px] font-extrabold text-[#141519] hover:bg-white"
+            >
+              {counts.low} Low · {counts.out} Out
+            </button>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <span className="tabular-nums text-[30px] font-extrabold leading-none tracking-[-0.03em] text-[#141519]">
+              {counts.low + counts.out}
+            </span>
+            <span className="text-[13px] font-bold text-[#141519]/80">
+              items need owner restock
+            </span>
+          </div>
+          <CapsuleStockMeter
+            current={counts.low + counts.out}
+            max={Math.max(6, counts.all)}
+            segments={8}
+            size="lg"
+          />
+        </div>
+
+        {/* Bento 3: Deep Obsidian Live Counter Sync & Quick Add Card (#141519) */}
+        <div className="obsidian-bento-card flex flex-col justify-between gap-3 rounded-[22px] p-4">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-[14px] font-bold leading-snug text-white">
+                Connected to Counter Desktop App
+              </div>
+              <p className="mt-0.5 tabular-nums text-[12px] font-medium text-white/75">
+                Counter Sales Today:{" "}
+                <strong className="text-[#E4F774]">
+                  {formatRs(todaySalesRs)}
+                </strong>
+              </p>
+            </div>
+            <Sparkles
+              className="h-4 w-4 shrink-0 text-[#E4F774]"
+              aria-hidden="true"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleOpenAdd}
+              className="tactile-press inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-full bg-white px-3 text-[12px] font-extrabold text-[#141519] hover:bg-[#E4F774]"
+            >
+              <PackagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>+ Add Medicine</span>
+            </button>
+            <Link
+              href="/desktop"
+              className="tactile-press inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 text-[12px] font-bold text-[#E4F774] hover:bg-white/20"
+            >
+              <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Counter POS</span>
+            </Link>
+          </div>
+        </div>
+      </div>
+
       {/* Top Architectural Glass Toolbar */}
       <GlassSurface variant="panel" padding="md" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-[var(--accent-emerald-soft)] text-[var(--accent-emerald)]">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-[#141519] text-[#E4F774]">
               <Package strokeWidth={1.85} className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
               <h1 className="text-[20px] font-bold tracking-[-0.02em] text-[var(--text-primary)]">
-                Live Stock Inventory
+                Owner Admin Inventory Control (Add &amp; Minus Stock)
               </h1>
               <p className="tabular-nums text-[13px] font-medium text-[var(--text-secondary)]">
-                {counts.all} medicines · {counts.totalUnits.toLocaleString("en-PK")}{" "}
-                base units in store
+                {counts.all} medicines · {counts.high} High Stock · {counts.low}{" "}
+                Low Stock · {counts.out} Out of Stock
               </p>
             </div>
           </div>
@@ -248,14 +388,14 @@ export function LiveStockWorkspace({
           <button
             type="button"
             onClick={handleOpenAdd}
-            className="tactile-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] bg-[var(--accent-emerald)] px-4 text-[14px] font-semibold text-white shadow-[var(--shadow-beautiful-sm)] hover:bg-[var(--accent-emerald-hover)]"
+            className="tactile-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[#141519] px-4 text-[14px] font-semibold text-white shadow-[var(--shadow-beautiful-sm)] hover:bg-[#272932]"
           >
             <PackagePlus
               strokeWidth={1.9}
-              className="h-4 w-4 shrink-0"
+              className="h-4 w-4 shrink-0 text-[#E4F774]"
               aria-hidden="true"
             />
-            <span>Add Medicine</span>
+            <span>Add New Medicine</span>
           </button>
         </div>
 
@@ -469,7 +609,7 @@ export function LiveStockWorkspace({
                           aria-hidden="true"
                           className="h-1.5 w-1.5 rounded-full bg-[var(--accent-emerald-bright)]"
                         />
-                        In Stock · {med.stockQuantity} units
+                        High / Healthy Stock · {med.stockQuantity} units
                       </span>
                     )}
 
@@ -503,18 +643,82 @@ export function LiveStockWorkspace({
                   </span>
                 </div>
 
-                {/* Bottom Row: 1-Click Restock + Edit + Inline Remove */}
+                {/* Bottom Row: Owner Inventory Minus (−) & Inventory Add (+) + Edit + Remove */}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-900/6 pt-3">
-                  {/* Quick Restock Controls */}
-                  <div className="flex flex-wrap items-center gap-2">
+                  {/* Quick Add (+) & Minus (−) Inventory Controls */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {/* MINUS (−) STOCK BUTTONS FOR ADMIN */}
+                    <button
+                      type="button"
+                      disabled={isBusy || med.stockQuantity <= 0}
+                      onClick={() =>
+                        void handleQuickRestock(med, -1, "−1 Loose Unit")
+                      }
+                      title="Minus 1 base unit from stock"
+                      className="tactile-press inline-flex min-h-[40px] items-center gap-1 rounded-[11px] border border-rose-600/20 bg-rose-50 px-2.5 text-[12px] font-extrabold tabular-nums text-rose-900 hover:bg-rose-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <Minus strokeWidth={2.2} className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>−1 Unit</span>
+                    </button>
+
+                    {hasStrip ? (
+                      <button
+                        type="button"
+                        disabled={isBusy || med.stockQuantity <= 0}
+                        onClick={() =>
+                          void handleQuickRestock(
+                            med,
+                            -stripUnits,
+                            `−1 Tablet Pack (−${stripUnits})`
+                          )
+                        }
+                        title={`Minus 1 Tablet Pack (−${stripUnits} units) from stock`}
+                        className="tactile-press inline-flex min-h-[40px] items-center gap-1 rounded-[11px] border border-rose-600/20 bg-rose-50 px-2.5 text-[12px] font-extrabold tabular-nums text-rose-900 hover:bg-rose-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <Minus strokeWidth={2.2} className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>−1 Pack (−{stripUnits})</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={isBusy || med.stockQuantity <= 0}
+                        onClick={() =>
+                          void handleQuickRestock(med, -5, "−5 Units")
+                        }
+                        title="Minus 5 units from stock"
+                        className="tactile-press inline-flex min-h-[40px] items-center gap-1 rounded-[11px] border border-rose-600/20 bg-rose-50 px-2.5 text-[12px] font-extrabold tabular-nums text-rose-900 hover:bg-rose-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <Minus strokeWidth={2.2} className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>−5 Units</span>
+                      </button>
+                    )}
+
+                    {/* ADD (+) STOCK BUTTONS FOR ADMIN */}
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() =>
+                        void handleQuickRestock(med, 1, "+1 Loose Unit")
+                      }
+                      title="Add 1 base unit to stock"
+                      className="tactile-press inline-flex min-h-[40px] items-center gap-1 rounded-[11px] border border-emerald-700/20 bg-emerald-50 px-2.5 text-[12px] font-extrabold tabular-nums text-emerald-900 hover:bg-emerald-600 hover:text-white disabled:opacity-55"
+                    >
+                      <Plus strokeWidth={2.2} className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>+1 Unit</span>
+                    </button>
+
                     {hasStrip ? (
                       <button
                         type="button"
                         disabled={isBusy}
                         onClick={() =>
-                          void handleQuickRestock(med, stripUnits, "1 Tablet Pack")
+                          void handleQuickRestock(
+                            med,
+                            stripUnits,
+                            "1 Tablet Pack"
+                          )
                         }
-                        className="tactile-press inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-slate-900/10 bg-white px-3 text-[13px] font-semibold tabular-nums text-[var(--accent-emerald-text)] shadow-[var(--shadow-beautiful-sm)] hover:bg-slate-50 disabled:opacity-55"
+                        className="tactile-press inline-flex min-h-[40px] items-center gap-1 rounded-[11px] border border-[#141519] bg-[#141519] px-2.5 text-[12px] font-extrabold tabular-nums text-[#E4F774] hover:bg-[#272932] disabled:opacity-55"
                       >
                         {isBusy ? (
                           <Loader2
@@ -523,12 +727,12 @@ export function LiveStockWorkspace({
                           />
                         ) : (
                           <Plus
-                            strokeWidth={2}
+                            strokeWidth={2.2}
                             className="h-3.5 w-3.5"
                             aria-hidden="true"
                           />
                         )}
-                        <span>1 Tablet Pack (+{stripUnits})</span>
+                        <span>+1 Pack (+{stripUnits})</span>
                       </button>
                     ) : null}
 
@@ -539,39 +743,14 @@ export function LiveStockWorkspace({
                         onClick={() =>
                           void handleQuickRestock(med, boxUnits, "1 Full Box")
                         }
-                        className="tactile-press inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-slate-900/10 bg-white px-3 text-[13px] font-semibold tabular-nums text-[var(--accent-emerald-text)] shadow-[var(--shadow-beautiful-sm)] hover:bg-slate-50 disabled:opacity-55"
+                        className="tactile-press inline-flex min-h-[40px] items-center gap-1 rounded-[11px] border border-slate-900/15 bg-white px-2.5 text-[12px] font-extrabold tabular-nums text-[#141519] hover:bg-[#E4F774] disabled:opacity-55"
                       >
                         <Plus
-                          strokeWidth={2}
+                          strokeWidth={2.2}
                           className="h-3.5 w-3.5"
                           aria-hidden="true"
                         />
-                        <span>1 Full Box (+{boxUnits})</span>
-                      </button>
-                    ) : null}
-
-                    {!hasStrip && !hasBox ? (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() =>
-                          void handleQuickRestock(med, 10, "10 units")
-                        }
-                        className="tactile-press inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-slate-900/10 bg-white px-3 text-[13px] font-semibold tabular-nums text-[var(--accent-emerald-text)] shadow-[var(--shadow-beautiful-sm)] hover:bg-slate-50 disabled:opacity-55"
-                      >
-                        {isBusy ? (
-                          <Loader2
-                            className="h-3.5 w-3.5 animate-spin"
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <Plus
-                            strokeWidth={2}
-                            className="h-3.5 w-3.5"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span>10 Units</span>
+                        <span>+1 Box (+{boxUnits})</span>
                       </button>
                     ) : null}
 
@@ -580,13 +759,13 @@ export function LiveStockWorkspace({
                       disabled={isBusy}
                       onClick={() => {
                         setCustomRestockId(isCustomRestocking ? null : med.id);
-                        setCustomRestockQty("20");
+                        setCustomRestockQty("10");
                         setCustomRestockError(null);
                       }}
                       aria-expanded={isCustomRestocking}
-                      className="tactile-press inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-slate-900/10 bg-white px-3 text-[13px] font-semibold text-[var(--text-strong-muted)] shadow-[var(--shadow-beautiful-sm)] hover:bg-slate-50 hover:text-[var(--text-primary)] disabled:opacity-55"
+                      className="tactile-press inline-flex min-h-[40px] items-center gap-1 rounded-[11px] border border-slate-900/12 bg-white px-2.5 text-[12px] font-bold text-[var(--text-strong-muted)] hover:bg-slate-100 hover:text-[var(--text-primary)] disabled:opacity-55"
                     >
-                      <span>+ Custom</span>
+                      <span>± Custom</span>
                     </button>
                   </div>
 
@@ -636,15 +815,15 @@ export function LiveStockWorkspace({
                   </div>
                 </div>
 
-                {/* Inline Custom Restock Bar */}
+                {/* Inline Custom Add (+) or Minus (−) Stock Bar */}
                 {isCustomRestocking ? (
-                  <div className="flex flex-col gap-2 rounded-[14px] border border-[var(--accent-sky-border)] bg-slate-50/90 p-2.5">
+                  <div className="flex flex-col gap-2 rounded-[14px] border border-slate-900/15 bg-slate-50/95 p-2.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <label
                         htmlFor={`custom-restock-${med.id}`}
-                        className="text-[13px] font-semibold text-[var(--text-strong-muted)]"
+                        className="text-[13px] font-bold text-[#141519]"
                       >
-                        Add base units:
+                        Units to Add or Minus:
                       </label>
                       <input
                         id={`custom-restock-${med.id}`}
@@ -660,30 +839,36 @@ export function LiveStockWorkspace({
                         onKeyDown={(e) => {
                           if (e.key === "Enter") {
                             e.preventDefault();
-                            void handleCustomRestockSubmit(med);
+                            void handleCustomRestockSubmit(med, "add");
                           } else if (e.key === "Escape") {
                             e.preventDefault();
                             setCustomRestockId(null);
                             setCustomRestockError(null);
                           }
                         }}
-                        className="min-h-[44px] w-24 rounded-[10px] border border-slate-900/15 bg-white px-3 text-base font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent-sky)] focus:outline-none sm:text-[14px]"
+                        className="min-h-[40px] w-24 rounded-[10px] border border-slate-900/15 bg-white px-3 text-base font-extrabold tabular-nums text-[#141519] focus:border-[#141519] focus:outline-none sm:text-[14px]"
                       />
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => void handleCustomRestockSubmit(med)}
-                        className="tactile-press inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] bg-[var(--accent-emerald)] px-3.5 text-[13px] font-semibold text-white hover:bg-[var(--accent-emerald-hover)] disabled:opacity-55"
+                        onClick={() =>
+                          void handleCustomRestockSubmit(med, "add")
+                        }
+                        className="tactile-press inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] bg-[#141519] px-3.5 text-[12px] font-extrabold text-[#E4F774] hover:bg-[#272932] disabled:opacity-55"
                       >
-                        {isBusy ? (
-                          <Loader2
-                            className="h-4 w-4 animate-spin"
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <Check strokeWidth={2} className="h-4 w-4" aria-hidden="true" />
-                        )}
-                        <span>{isBusy ? "Updating…" : "Add Stock"}</span>
+                        <Plus strokeWidth={2.2} className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>+ Add Stock</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy || med.stockQuantity <= 0}
+                        onClick={() =>
+                          void handleCustomRestockSubmit(med, "minus")
+                        }
+                        className="tactile-press inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] bg-rose-600 px-3.5 text-[12px] font-extrabold text-white hover:bg-rose-700 disabled:opacity-45"
+                      >
+                        <Minus strokeWidth={2.2} className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>− Minus Stock</span>
                       </button>
                       <button
                         type="button"
@@ -691,8 +876,8 @@ export function LiveStockWorkspace({
                           setCustomRestockId(null);
                           setCustomRestockError(null);
                         }}
-                        aria-label="Cancel custom restock"
-                        className="tactile-press ml-auto flex h-11 w-11 items-center justify-center rounded-[10px] text-[var(--text-secondary)] hover:bg-slate-200/70"
+                        aria-label="Cancel custom stock adjustment"
+                        className="tactile-press ml-auto flex h-10 w-10 items-center justify-center rounded-[10px] text-[var(--text-secondary)] hover:bg-slate-200/70"
                       >
                         <X className="h-4 w-4" aria-hidden="true" />
                       </button>

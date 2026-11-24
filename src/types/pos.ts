@@ -56,6 +56,8 @@ export interface SaleItemRecord {
   netTotal: number;
 }
 
+export type SaleStatus = 'COMPLETED' | 'RETURNED';
+
 export interface SaleRecord {
   id: string;
   invoiceNumber: string;
@@ -66,6 +68,8 @@ export interface SaleRecord {
   paymentMethod: PaymentMethod;
   discountLabel: string;
   createdAt: string;
+  status?: SaleStatus;
+  returnedAt?: string;
 }
 
 export type ActiveTab = 'pos' | 'inventory' | 'bills';

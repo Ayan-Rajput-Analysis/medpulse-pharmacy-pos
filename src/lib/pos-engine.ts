@@ -821,6 +821,19 @@ export function passBillAtomic(
   };
 }
 
+export type ReturnBillResult =
+  | {
+      ok: true;
+      medicines: Medicine[];
+      sales: SaleRecord[];
+      returnedSale: SaleRecord;
+      totalUnitsRestored: number;
+    }
+  | {
+      ok: false;
+      error: string;
+    };
+
 export function applyRestockToMedicine(
   medicines: readonly Medicine[],
   medicineId: string,
@@ -828,8 +841,23 @@ export function applyRestockToMedicine(
   now: Date = new Date()
 ): RestockResult {
   const safeDelta = Math.trunc(deltaBaseUnits);
-  if (!Number.isFinite(deltaBaseUnits) || safeDelta <= 0) {
-    return { ok: false, error: "Restock quantity must be a positive whole number." };
+  if (!Number.isFinite(deltaBaseUnits) || safeDelta === 0) {
+    return {
+      ok: false,
+      error: "Stock adjustment quantity must be a non-zero whole number.",
+    };
+  }
+
+  const targetMed = medicines.find((m) => m.id === medicineId);
+  if (!targetMed) {
+    return { ok: false, error: "Medicine not found in live stock." };
+  }
+
+  if (safeDelta < 0 && targetMed.stockQuantity <= 0) {
+    return {
+      ok: false,
+      error: `${targetMed.name} is already at 0 units in stock.`,
+    };
   }
 
   let updatedMedicine: Medicine | undefined;
@@ -849,6 +877,77 @@ export function applyRestockToMedicine(
   }
 
   return { ok: true, medicines: nextMedicines, updatedMedicine };
+}
+
+/**
+ * Atomically returns a passed bill (Bill Wapsi) and restores all sold base units back into live stock.
+ */
+export function returnBillAtomic(
+  medicines: readonly Medicine[],
+  sales: readonly SaleRecord[],
+  saleIdOrInvoice: string,
+  now: Date = new Date()
+): ReturnBillResult {
+  const cleanKey = saleIdOrInvoice.trim();
+  const targetSale = sales.find(
+    (s) =>
+      s.id === cleanKey ||
+      s.invoiceNumber.toLowerCase() === cleanKey.toLowerCase()
+  );
+
+  if (!targetSale) {
+    return { ok: false, error: "Bill not found in sales ledger." };
+  }
+
+  if (targetSale.status === "RETURNED") {
+    return {
+      ok: false,
+      error: `${targetSale.invoiceNumber} has already been returned to inventory.`,
+    };
+  }
+
+  const restoreByMedId = new Map<string, number>();
+  let totalUnitsRestored = 0;
+
+  for (const item of targetSale.items) {
+    const units = Math.max(0, Math.trunc(item.baseUnitsDeducted));
+    if (units > 0) {
+      restoreByMedId.set(
+        item.medicineId,
+        (restoreByMedId.get(item.medicineId) ?? 0) + units
+      );
+      totalUnitsRestored += units;
+    }
+  }
+
+  const nowIso = now.toISOString();
+  const nextMedicines = medicines.map((med) => {
+    const addBack = restoreByMedId.get(med.id);
+    if (!addBack) return med;
+    return {
+      ...med,
+      stockQuantity: Math.max(0, Math.trunc(med.stockQuantity) + addBack),
+      updatedAt: nowIso,
+    };
+  });
+
+  const returnedSale: SaleRecord = {
+    ...targetSale,
+    status: "RETURNED",
+    returnedAt: nowIso,
+  };
+
+  const nextSales = sales.map((s) =>
+    s.id === targetSale.id ? returnedSale : s
+  );
+
+  return {
+    ok: true,
+    medicines: nextMedicines,
+    sales: nextSales,
+    returnedSale,
+    totalUnitsRestored,
+  };
 }
 
 export function upsertMedicineInList(

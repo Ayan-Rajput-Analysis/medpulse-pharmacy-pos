@@ -13,6 +13,7 @@ import {
   executeServerRemoveMedicine,
   executeServerResetDemo,
   executeServerRestockMedicine,
+  executeServerReturnBill,
   executeServerUpsertMedicine,
   getPosDbSnapshot,
 } from "@/lib/server/pos-db";
@@ -179,11 +180,29 @@ test("Server DB seeds cleanly, enforces authoritative pricing/eligibility, and h
 
     assert.equal([r1.ok, r2.ok].filter(Boolean).length, 1);
 
-    // Restock + CRUD + Reset roundtrip
+    // Restock (+) and Minus (-) + Bill Return (Wapsi) + CRUD + Reset roundtrip
     const restock = await executeServerRestockMedicine("med-brufen-400", 7);
     assert.equal(restock.ok, true);
     if (restock.ok) {
       assert.equal(restock.updatedMedicine.stockQuantity, 10);
+    }
+
+    const minusStock = await executeServerRestockMedicine("med-brufen-400", -2);
+    assert.equal(minusStock.ok, true);
+    if (minusStock.ok) {
+      assert.equal(minusStock.updatedMedicine.stockQuantity, 8);
+    }
+
+    // Return the first bill (which sold 2 Brufen & 1 Syringe) -> Brufen stock must restore from 8 back to 10!
+    const returnRes = await executeServerReturnBill(billRes.sale.id);
+    assert.equal(returnRes.ok, true);
+    if (returnRes.ok) {
+      assert.equal(returnRes.returnedSale.status, "RETURNED");
+      assert.equal(returnRes.totalUnitsRestored, 3);
+      const restoredBrufen = returnRes.snapshot.medicines.find(
+        (m) => m.id === "med-brufen-400"
+      );
+      assert.equal(restoredBrufen?.stockQuantity, 10);
     }
 
     const created = await executeServerUpsertMedicine({

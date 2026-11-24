@@ -91,9 +91,13 @@ export const MedicineUpsertRequestSchema = z.object({
 export const RestockRequestSchema = z.object({
   deltaBaseUnits: z
     .number()
-    .int("Restock quantity must be a whole number.")
-    .min(1, "Restock quantity must be at least 1 unit.")
-    .max(1_000_000, "Restock quantity cannot exceed 1,000,000 units."),
+    .int("Stock adjustment quantity must be a whole number.")
+    .min(-1_000_000, "Stock deduction cannot exceed 1,000,000 units.")
+    .max(1_000_000, "Stock addition cannot exceed 1,000,000 units.")
+    .refine(
+      (val) => val !== 0,
+      "Stock adjustment quantity must be non-zero (+ to add, - to minus)."
+    ),
 });
 
 export type BillLineInput = z.infer<typeof BillLineInputSchema>;

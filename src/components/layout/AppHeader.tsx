@@ -10,8 +10,8 @@ import {
   Monitor,
   Package,
   Plus,
-  ReceiptText,
   RotateCcw,
+  Smartphone,
   Sparkles,
 } from "lucide-react";
 import { MotionConfig, motion } from "motion/react";
@@ -19,9 +19,13 @@ import type { BackendSyncStatus } from "@/lib/pos-api-client";
 import { formatRs } from "@/lib/pos-engine";
 import type { ActiveTab } from "@/types/pos";
 
+export type AdminDeviceMode = "web" | "mobile";
+
 export interface AppHeaderProps {
   activeTab: ActiveTab;
   onTabChange: (tab: ActiveTab) => void;
+  adminDeviceMode?: AdminDeviceMode;
+  onAdminDeviceModeChange?: (mode: AdminDeviceMode) => void;
   todaySalesRs: number;
   lowStockCount: number;
   syncStatus?: BackendSyncStatus;
@@ -35,25 +39,19 @@ interface NavTabItem {
   id: ActiveTab;
   label: string;
   shortLabel: string;
-  icon: typeof ReceiptText;
+  icon: typeof Package;
 }
 
 const NAV_TABS: NavTabItem[] = [
   {
-    id: "pos",
-    label: "Counter POS",
-    shortLabel: "POS",
-    icon: ReceiptText,
-  },
-  {
     id: "inventory",
-    label: "Live Stock",
+    label: "Live Stock (Add / Minus)",
     shortLabel: "Stock",
     icon: Package,
   },
   {
     id: "bills",
-    label: "Bills",
+    label: "Bills & Returns (Wapsi)",
     shortLabel: "Bills",
     icon: ClipboardList,
   },
@@ -233,6 +231,8 @@ export function ObsidianSidebarRail({
 export function AppHeader({
   activeTab,
   onTabChange,
+  adminDeviceMode = "web",
+  onAdminDeviceModeChange,
   todaySalesRs,
   lowStockCount,
   syncStatus = "connecting",
@@ -247,11 +247,11 @@ export function AppHeader({
   return (
     <header className="no-print flex flex-col gap-4 border-b border-slate-900/7 pb-4">
       <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-        {/* Left Editorial Display Title with Inline Badges (Directly referencing Image 1) */}
+        {/* Left Editorial Display Title with Inline Badges (Owner Admin Portal) */}
         <div>
           <div className="mb-1 flex items-center gap-2 text-[12px] font-semibold text-[var(--text-secondary)]">
             <span className="font-bold text-[var(--text-primary)]">
-              MedPulse
+              MedPulse Owner Admin Portal
             </span>
             <span>·</span>
             <span className="inline-flex items-center gap-1.5">
@@ -259,19 +259,19 @@ export function AppHeader({
                 aria-hidden="true"
                 className="h-2 w-2 rounded-full bg-[#16A34A]"
               />
-              <span>{syncInfo.text}</span>
+              <span>{syncInfo.text} (Connected to Counter Desktop POS)</span>
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[24px] font-bold leading-[1.18] tracking-[-0.03em] text-[#141519] sm:text-[30px]">
-            <span>Managing</span>
+            <span>Owner</span>
             <span
               aria-hidden="true"
               className="inline-flex h-8 w-10 items-center justify-center rounded-full border border-slate-900/10 bg-[#F2F3F0] text-[#141519] shadow-2xs"
             >
               <HeartPulse className="h-4 w-4" strokeWidth={2} />
             </span>
-            <span>Store Billing</span>
+            <span>Live Stock</span>
             <span>and</span>
             <span
               aria-hidden="true"
@@ -279,13 +279,49 @@ export function AppHeader({
             >
               <Sparkles className="h-4 w-4" strokeWidth={2} />
             </span>
-            <span>Live Stock</span>
+            <span>Admin Control</span>
           </div>
         </div>
 
-        {/* Right Controls: Segmented Tab Switcher + Live Sales + Low Stock + Obsidian Primary CTA */}
+        {/* Right Controls: Web vs Mobile Admin App Toggle + Workspace Tabs + KPIs */}
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Accessible Workspace Tab Pills (Mirrors top pill bar in Image 1) */}
+          {/* Phase 3 Web Portal vs Owner Mobile App Mode Switcher */}
+          {onAdminDeviceModeChange ? (
+            <div
+              role="group"
+              aria-label="Admin Portal View Mode"
+              className="inline-flex items-center gap-1 rounded-full border border-slate-900/12 bg-[#141519] p-1"
+            >
+              <button
+                type="button"
+                onClick={() => onAdminDeviceModeChange("web")}
+                aria-pressed={adminDeviceMode === "web"}
+                className={`tactile-press inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 text-[12px] font-extrabold ${
+                  adminDeviceMode === "web"
+                    ? "bg-[#E4F774] text-[#141519]"
+                    : "text-white/80 hover:text-white"
+                }`}
+              >
+                <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Admin Web View</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onAdminDeviceModeChange("mobile")}
+                aria-pressed={adminDeviceMode === "mobile"}
+                className={`tactile-press inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 text-[12px] font-extrabold ${
+                  adminDeviceMode === "mobile"
+                    ? "bg-[#E4F774] text-[#141519]"
+                    : "text-white/80 hover:text-white"
+                }`}
+              >
+                <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Owner Mobile App</span>
+              </button>
+            </div>
+          ) : null}
+
+          {/* Accessible Workspace Tab Pills */}
           <nav
             aria-label="Workspace view switcher"
             className="flex items-center gap-1.5 rounded-full bg-[#F2F3F0] p-1"

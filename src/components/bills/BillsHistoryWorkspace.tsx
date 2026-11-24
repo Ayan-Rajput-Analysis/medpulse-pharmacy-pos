@@ -4,9 +4,12 @@ import { useMemo, useState } from "react";
 import {
   BadgePercent,
   Banknote,
+  Check,
   ClipboardList,
+  Loader2,
   Printer,
   ReceiptText,
+  RotateCcw,
   Search,
   X,
 } from "lucide-react";
@@ -18,6 +21,9 @@ import type { SaleRecord, SoldUnitType } from "@/types/pos";
 export interface BillsHistoryWorkspaceProps {
   sales: SaleRecord[];
   onPrintReceipt: (sale: SaleRecord) => void;
+  onReturnBill?: (
+    saleId: string
+  ) => Promise<{ ok: true; invoiceNumber: string } | { ok: false; error: string }>;
 }
 
 function formatSoldUnit(
@@ -45,17 +51,25 @@ function formatBillDateTime(isoString: string): string {
 export function BillsHistoryWorkspace({
   sales,
   onPrintReceipt,
+  onReturnBill,
 }: BillsHistoryWorkspaceProps) {
   const [searchQuery, setSearchQuery] = useState("");
+  const [returningSaleId, setReturningSaleId] = useState<string | null>(null);
+  const [returnBanner, setReturnBanner] = useState<string | null>(null);
 
   const kpis = useMemo(() => {
     let todaySales = 0;
     let todayDiscounts = 0;
     let todayBillsCount = 0;
+    let returnedBillsCount = 0;
     let totalUnitsToday = 0;
 
     for (const sale of sales) {
       if (isSameLocalDay(sale.createdAt)) {
+        if (sale.status === "RETURNED") {
+          returnedBillsCount += 1;
+          continue;
+        }
         todaySales += sale.totalAmount;
         todayDiscounts += sale.discountAmount;
         todayBillsCount += 1;
@@ -69,6 +83,7 @@ export function BillsHistoryWorkspace({
       todaySales: roundCurrency(todaySales),
       todayDiscounts: roundCurrency(todayDiscounts),
       todayBillsCount,
+      returnedBillsCount,
       totalUnitsToday,
     };
   }, [sales]);
@@ -220,6 +235,27 @@ export function BillsHistoryWorkspace({
         </search>
       </GlassSurface>
 
+      {returnBanner ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center justify-between gap-3 rounded-[18px] border border-[#141519]/20 bg-[#E4F774] px-4 py-3 text-[14px] font-extrabold text-[#141519]"
+        >
+          <div className="flex items-center gap-2">
+            <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{returnBanner}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setReturnBanner(null)}
+            aria-label="Dismiss return confirmation"
+            className="tactile-press flex h-8 w-8 items-center justify-center rounded-full hover:bg-black/10"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+
       {/* Chronological Invoice Cards (Porcelain Elevation) */}
       {sortedFilteredSales.length === 0 ? (
         <GlassSurface
@@ -276,20 +312,66 @@ export function BillsHistoryWorkspace({
                   <span className="rounded-full border border-slate-900/10 bg-slate-100/80 px-2.5 py-0.5 text-[12px] font-semibold text-[var(--text-strong-muted)]">
                     {sale.discountLabel}
                   </span>
+                  {sale.status === "RETURNED" ? (
+                    <span className="rounded-full bg-amber-200 px-3 py-0.5 text-[12px] font-extrabold text-amber-950">
+                      RETURNED (Wapsi · Stock Restored)
+                    </span>
+                  ) : null}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => onPrintReceipt(sale)}
-                  className="tactile-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] bg-[var(--accent-emerald)] px-4 text-[14px] font-semibold text-white shadow-[var(--shadow-beautiful-sm)] hover:bg-[var(--accent-emerald-hover)]"
-                >
-                  <Printer
-                    strokeWidth={1.85}
-                    className="h-4 w-4 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span>Print Slip</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {sale.status !== "RETURNED" && onReturnBill ? (
+                    <button
+                      type="button"
+                      disabled={returningSaleId === sale.id}
+                      onClick={async () => {
+                        setReturningSaleId(sale.id);
+                        const totalUnits = sale.items.reduce(
+                          (acc, it) => acc + it.baseUnitsDeducted,
+                          0
+                        );
+                        const res = await onReturnBill(sale.id);
+                        setReturningSaleId(null);
+                        if (res.ok) {
+                          setReturnBanner(
+                            `${sale.invoiceNumber} Returned (Wapsi) — +${totalUnits} units added back to Live Stock!`
+                          );
+                        }
+                      }}
+                      className="tactile-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] bg-rose-600 px-4 text-[13px] font-bold text-white shadow-xs hover:bg-rose-700 disabled:opacity-50"
+                    >
+                      {returningSaleId === sale.id ? (
+                        <Loader2
+                          className="h-4 w-4 animate-spin"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                      )}
+                      <span>
+                        Return Bill (+
+                        {sale.items.reduce(
+                          (acc, it) => acc + it.baseUnitsDeducted,
+                          0
+                        )}
+                        u to Stock)
+                      </span>
+                    </button>
+                  ) : null}
+
+                  <button
+                    type="button"
+                    onClick={() => onPrintReceipt(sale)}
+                    className="tactile-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] bg-[#141519] px-4 text-[14px] font-semibold text-white shadow-[var(--shadow-beautiful-sm)] hover:bg-[#272932]"
+                  >
+                    <Printer
+                      strokeWidth={1.85}
+                      className="h-4 w-4 shrink-0 text-[#E4F774]"
+                      aria-hidden="true"
+                    />
+                    <span>Print Slip</span>
+                  </button>
+                </div>
               </div>
 
               {/* Itemized Summary Grid */}

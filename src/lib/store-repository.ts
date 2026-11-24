@@ -202,6 +202,9 @@ function sanitizeSaleRecord(raw: unknown): SaleRecord | null {
   }
   if (items.length === 0) return null;
 
+  const status = raw.status === "RETURNED" ? "RETURNED" : "COMPLETED";
+  const returnedAt = asNonEmptyString(raw.returnedAt) ?? undefined;
+
   return {
     id,
     invoiceNumber,
@@ -212,6 +215,8 @@ function sanitizeSaleRecord(raw: unknown): SaleRecord | null {
     paymentMethod,
     discountLabel: discountLabel || "Standard",
     createdAt,
+    status,
+    ...(returnedAt ? { returnedAt } : {}),
   };
 }
 

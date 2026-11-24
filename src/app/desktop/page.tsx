@@ -9,6 +9,7 @@ import {
   postServerPassBill,
   postServerResetDemo,
   postServerRestock,
+  postServerReturnBill,
   type BackendSyncStatus,
 } from "@/lib/pos-api-client";
 import {
@@ -119,7 +120,7 @@ export default function DesktopCounterPage() {
     if (!hasMounted) return 0;
     let sum = 0;
     for (const sale of sales) {
-      if (isSameLocalDay(sale.createdAt)) {
+      if (sale.status !== "RETURNED" && isSameLocalDay(sale.createdAt)) {
         sum += sale.totalAmount;
       }
     }
@@ -179,6 +180,23 @@ export default function DesktopCounterPage() {
     return { ok: true };
   };
 
+  const handleReturnBill = async (
+    saleId: string
+  ): Promise<{ ok: true; invoiceNumber: string } | { ok: false; error: string }> => {
+    setGlobalErrorToast(null);
+    const outcome = await postServerReturnBill(saleId);
+    if (!outcome.ok) {
+      if (outcome.networkFailure) setSyncStatus("offline");
+      return { ok: false, error: outcome.error };
+    }
+    posRepository.applyExternalSnapshot(outcome.snapshot);
+    setSyncStatus("live");
+    return {
+      ok: true,
+      invoiceNumber: outcome.sale?.invoiceNumber ?? saleId,
+    };
+  };
+
   const handleResetDemo = async () => {
     if (isResetting) return;
     setIsResetting(true);
@@ -219,6 +237,7 @@ export default function DesktopCounterPage() {
         onResetDemo={handleResetDemo}
         onPassBill={handlePassBill}
         onRestock={handleRestock}
+        onReturnBill={handleReturnBill}
         onPrintReceipt={(sale) => setReceiptSale(sale)}
       />
 

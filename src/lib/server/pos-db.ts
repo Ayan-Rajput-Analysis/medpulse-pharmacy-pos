@@ -8,6 +8,7 @@ import {
   getUnitMultiplier,
   passBillAtomic,
   removeMedicineFromList,
+  returnBillAtomic,
   roundCurrency,
   upsertMedicineInList,
 } from "@/lib/pos-engine";
@@ -342,6 +343,50 @@ export async function executeServerRemoveMedicine(
     await persistToDisk(nextSnapshot);
     broadcastSnapshot(nextSnapshot);
     return { ok: true, snapshot: nextSnapshot };
+  });
+}
+
+export async function executeServerReturnBill(
+  saleId: string
+): Promise<
+  | {
+      ok: true;
+      snapshot: PosStoreSnapshot;
+      returnedSale: SaleRecord;
+      totalUnitsRestored: number;
+    }
+  | { ok: false; status: 404 | 409; error: string }
+> {
+  return withWriteLock(async () => {
+    const current = await readOrSeedFromDisk();
+    const now = new Date();
+    const result = returnBillAtomic(
+      current.medicines,
+      current.sales,
+      saleId,
+      now
+    );
+
+    if (!result.ok) {
+      const status = result.error.includes("not found") ? 404 : 409;
+      return { ok: false, status, error: result.error };
+    }
+
+    const nextSnapshot: PosStoreSnapshot = {
+      version: current.version,
+      medicines: result.medicines,
+      sales: result.sales,
+      updatedAt: now.toISOString(),
+    };
+
+    await persistToDisk(nextSnapshot);
+    broadcastSnapshot(nextSnapshot);
+    return {
+      ok: true,
+      snapshot: nextSnapshot,
+      returnedSale: result.returnedSale,
+      totalUnitsRestored: result.totalUnitsRestored,
+    };
   });
 }
 

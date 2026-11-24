@@ -138,6 +138,17 @@ export async function deleteServerMedicine(
   );
 }
 
+export async function postServerReturnBill(
+  saleId: string
+): Promise<ApiActionOutcome<{ sale: SaleRecord }>> {
+  return requestPosApi<{ sale: SaleRecord }>(
+    `/api/pos/bills/${encodeURIComponent(saleId)}/return`,
+    {
+      method: "POST",
+    }
+  );
+}
+
 export async function postServerResetDemo(): Promise<ApiActionOutcome> {
   return requestPosApi("/api/pos/reset", { method: "POST" });
 }
