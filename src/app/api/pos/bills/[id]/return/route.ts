@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { apiError, jsonNoStore } from "@/lib/server/http-helpers";
 import { executeServerReturnBill } from "@/lib/server/pos-db";
 
 export async function POST(
@@ -7,27 +7,21 @@ export async function POST(
 ) {
   const { id } = await context.params;
   if (!id || !id.trim()) {
-    return NextResponse.json(
-      { ok: false, error: "Bill ID is required." },
-      { status: 400 }
-    );
+    return apiError("Bill ID is required.", 400);
   }
 
   const outcome = await executeServerReturnBill(id.trim());
   if (!outcome.ok) {
-    return NextResponse.json(
-      { ok: false, error: outcome.error },
-      { status: outcome.status }
-    );
+    return apiError(outcome.error, outcome.status);
   }
 
-  return NextResponse.json(
+  return jsonNoStore(
     {
       ok: true,
       snapshot: outcome.snapshot,
       sale: outcome.returnedSale,
       totalUnitsRestored: outcome.totalUnitsRestored,
     },
-    { status: 200 }
+    200
   );
 }

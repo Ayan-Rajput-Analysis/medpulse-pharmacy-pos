@@ -1,50 +1,38 @@
-# MedPulse POS — Clinical Glassmorphism Design System
+# MedPulse Pharmacy Suite — Design & Architecture System (`DESIGN.md`)
 
-## 1. Visual Identity & Aesthetic Thesis
+## 1. Visual Identity & Aesthetic Direction: **Sage-Obsidian-Volt Bento Craft**
+MedPulse uses a tactile, high-contrast medical command aesthetic inspired by modern workflow operating systems:
+- **Outer Frame (`--sage-desk`)**: Serene clinical sage canvas (`#A4B6AB`) holding an architectural rounded Porcelain board (`medpulse-board-shell`).
+- **Navigation Dock (`--obsidian-rail`)**: Matte deep charcoal vertical rail (`#141519`) with spring-physics active indicator (`layoutId`) and warm volt-lime (`#E4F774`) focus glyphs.
+- **Content Cards (`porcelain-card`)**: Crisp white surfaces (`#FAFAFA` / `#FFFFFF`) with hairline `1px` borders (`rgba(20, 21, 25, 0.08)`), ambient `beautiful-shadows` elevation, and React Bits `SpotlightCard` pointer illumination.
+- **High-Signal Emphasis**:
+  - **Volt Lime (`#E4F774` on `#141519`)** for primary CTAs (`Desktop Counter App`, `Pass Bill`, `Unlock Admin`, alert banners).
+  - **Obsidian Dark (`#141519` on `#FFFFFF`)** for selected states, Stock KPI bento cards, and active payment pills.
+  - **Clinical Emerald (`#16A34A`), Sky (`#0284C7`), Rose (`#E11D48`), Amber (`#D97706`)** for instant Low Stock, Out of Stock, Healthy, Net Rate, and Returned (Wapsi) status legibility.
 
-MedPulse POS is an agency-crafted medical store counter billing and live inventory workspace engineered for high counter velocity, clean typography, and zero visual fatigue over an 8-hour shift.
+## 2. Typography, Numeric Precision & Internationalization Rules
+- **Font Pairing**: Clean geometric UI sans (`Plus Jakarta Sans`) paired with `JetBrains Mono` for SKU codes, invoice numbers (`INV-YYYY-NNNN`), stock counts, and PKR currency totals.
+- **Numeric Discipline**: `tabular-nums` on every stock count, rupee amount, and invoice metric so numbers align vertically and never jitter during React Bits `CountUp` updates.
+- **Pure English Counter & Inventory Terminology**: Standardized across all screens (`Loose` = 1 unit, `Tablet Pack` = pack/strip multiplier, `Full Box` = master carton multiplier).
 
-- **Aesthetic Direction:** **Clinical Glassmorphism with Nested Porcelain Cards** — architectural frosted glass shells (`AppHeader`, `Current Bill` register, toolbars, modal dialogs) paired with crisp porcelain cards (`.porcelain-card`) over a serene ice-cyan and mint ambient backdrop.
-- **Architectural Layering Principle:**
-  - **Layer 1 (Architectural Frosted Glass `.glass-panel`):** Primary structural chrome (`AppHeader`, `Current Bill` register, filter toolbars, modal dialogs) uses translucent frosted glass (`blur(22px) saturate(165%)`), specular top edge highlights, and multi-stop neutral depth (`--shadow-beautiful-lg`).
-  - **Layer 2 (Porcelain Content Tiles `.porcelain-card`):** Repeated interactive medicine catalog cards and inventory cards sit cleanly on solid porcelain surfaces (`rgba(255, 255, 255, 0.94)`) with crisp hairline borders and layered neutral elevation (`--shadow-beautiful-sm` / `--shadow-beautiful-md`), avoiding GPU blur clutter across grids.
-  - **Layer 3 (Concentric Segmented Controls `.segmented-track`):** Unit switchers (`Loose` / `Patta` / `Dabbi`), nav tabs, and selective discount presets nest inner `10px`–`12px` controls cleanly inside matching `14px`–`18px` recessed tracks (`outer radius = inner radius + padding`).
+## 3. Multi-Surface 3-Screen Architecture (Real-Time Synced)
+All 3 routes connect to a single server-backed pharmacy store (`data/medpulse-db.json` or `MEDPULSE_DATA_FILE`) via REST endpoints (`/api/pos/*`) and live **Server-Sent Events (`/api/pos/events`)** + cross-tab `BroadcastChannel`:
 
----
+1. **`/` — Store Owner Web Admin Portal**
+   - Strictly an owner control & monitoring hub (no customer billing/checkout form on web).
+   - **Live Stock Workspace**: 3 Spotlight Bento KPIs (`High / Healthy Stock`, `Low Stock`, `Out of Stock` with animated `CountUp` + capsule meters), category/status pills, inline stock adjustments (`+10u`, `+Pack`, `+Box`, custom restock, remove), Add/Edit medicine modal, and 1-click **`Download Stock CSV`** backup.
+   - **Bills & Thermal Receipts Workspace**: 3 Spotlight KPIs (`Today's Sales`, `Bills Passed`, `Discounts Saved`), search by invoice/medicine/payment, 1-click **`Download Bills CSV`**, full **`Return Bill (Wapsi)`** flow restoring exact base units to stock, and 80mm thermal slip preview (`RETURNED / WAPSI SLIP` stamp when returned).
+   - **Mobile Sync & Owner PIN Lock**: **`Connect Phone (/mobile)`** modal displays exact Shop Wi-Fi LAN URLs from `/api/pos/network-info` and allows changing the optional 4-digit Owner PIN (default `1234`); **`Lock Admin`** protects owner surfaces while leaving the counter terminal open.
 
-## 2. Color System & WCAG Contrast Tokens
+2. **`/desktop` — Phase 2 Counter Desktop POS**
+   - Unconditional staff counter billing station optimized for speed & low-literacy friendliness.
+   - Keyboard-first search (`/`, `Up`/`Down`, `Enter`, direct quantity typing into Loose/Tablet Pack/Full Box fields with instant short-stock feedback), selective eligible-item discounts (`0%`, `10%`, `12%`, `Custom`), **Cash / Debit Card / JazzCash** payment tiles, 1-click **`Pass Bill & Open Slip`**, and quick **`Return Bill (Wapsi)`** drawer.
 
-Every text pair targets **WCAG AA/AAA** legibility with semantic restraint:
+3. **`/mobile` — Installable Owner Mobile Admin PWA**
+   - Full-screen mobile-first PWA (`public/manifest.webmanifest` + `public/icon.svg`, `id: "/mobile"`) installable onto Android/iOS home screens over local Wi-Fi, plus embedded phone preview inside `/`.
+   - Protected by `AdminPinLockGate`, offering quick **Stock** adjust, **Add** new medicine, and **Bills** return/receipt views with bottom tab navigation.
 
-| Token | Value | Role | Contrast Notes |
-|---|---|---|---|
-| `--text-primary` | `#0B1424` | Medicine names, totals, headings, active labels | >15:1 on porcelain / frosted glass |
-| `--text-secondary` | `#475569` | Generic names, pack details, timestamps | ~7.0:1 on porcelain surface |
-| `--text-strong-muted` | `#2D3B4F` | Metadata, table labels, secondary chips | ~11.0:1 on white surface |
-| `--text-muted` | `#526277` | Input placeholders, struck-through original prices | ~5.8:1 (AA+) |
-| `--accent-emerald` | `#0F766E` | Primary CTAs (`Pass Bill`, `Add`), brand mark | `#FFFFFF` on `#0F766E` = 5.47:1 (AA) |
-| `--accent-emerald-hover` | `#0D645D` | Hover state for primary emerald controls | `#FFFFFF` on `#0D645D` = 6.72:1 (AA+) |
-| `--accent-sky` | `#0284C7` | Focus rings (`:focus-visible`), unit selection accent | Text links/labels use `#0369A1` |
-| `--status-amber` | `#D97706` | Low-stock warning badge (`<= threshold`) | Paired with text & icon (never color alone) |
-| `--status-rose` | `#DC2626` | Out-of-stock / conflict alert / destructive actions | Paired with text & icon |
-
----
-
-## 3. Typography & Numeric Discipline
-
-- **UI & Display (`--font-sans`):** `Plus Jakarta Sans` (`400`, `500`, `600`, `700`) across headings, medicine cards, and controls.
-- **Technical Monospace (`--font-mono`):** `JetBrains Mono` (`400`, `500`, `600`) reserved strictly for Invoice Numbers (`INV-2026-0003`) and keyboard shortcuts (`F2`, `/`, `F9 / Ctrl+Enter`).
-- **Tabular Precision & Mobile Zoom Prevention:** All currency values (`Rs.`), stock counts, unit multipliers, and percentages apply `font-variant-numeric: tabular-nums`. Inputs render at `>= 16px` on mobile (`text-base sm:text-[15px]`) to prevent iOS Safari viewport auto-zoom.
-
----
-
-## 4. Motion, Touch & Backend Architecture
-
-- **Motion Discipline (`better-motion` + `modern-web-guidance`):**
-  - High-frequency billing actions use brisk transitions (`150ms` `cubic-bezier(0.23, 1, 0.32, 1)`) and `.tactile-press` (`scale(0.96)` on pointer down).
-  - Header active tab indicator uses a zero-bounce spring (`{ type: "spring", duration: 0.35, bounce: 0 }`) wrapped in `<MotionConfig reducedMotion="user">`.
-  - Cart items use `AnimatePresence initial={false} mode="popLayout"` (`220ms` enter / `150ms` exit) with scroll containment (`overscroll-behavior: contain`).
-  - Native top-layer `<dialog>` modals use `@starting-style` + `transition-behavior: allow-discrete` separated outside the `transition` shorthand, with `@media (prefers-reduced-motion: no-preference)` gating scale travel.
-- **Full-Stack Persistence & Live Sync:**
-  - Server-authoritative REST API (`/api/pos/state`, `/api/pos/bills`, `/api/pos/medicines`, `/api/pos/medicines/[id]/restock`, `/api/pos/reset`) validated by **Zod** schemas and serialized via an atomic file-backed store (`data/medpulse-db.json`).
-  - Live **Server-Sent Events (`/api/pos/events`)** + `BroadcastChannel` keep counter terminals and Live Stock inventory synchronized across tabs and devices.
+## 4. Interactive Components & Motion Standards
+- **React Bits UI (`src/components/ui/react-bits.tsx`)**: `SpotlightCard`, `CountUpNumber`, `CountUpCurrency`, and `LivePulseBadge` — GPU-friendly, zero-layout-shift, and gated by `useReducedMotion()` / `motion-reduce:hidden`.
+- **Shadcn Registry Setup (`components.json`)**: Pre-wired with `@react-bits`, `@magicui`, `@aceternity`, and `@motion-primitives` registries for seamless component expansion.
+- **Accessible Native Dialogs**: Modals implement HTML `<dialog closedby="any">` semantics alongside `Escape` handling and viewport-safe `dvh` sizing.

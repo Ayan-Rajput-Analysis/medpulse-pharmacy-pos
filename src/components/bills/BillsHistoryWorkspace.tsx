@@ -6,6 +6,7 @@ import {
   Banknote,
   Check,
   ClipboardList,
+  Download,
   Loader2,
   Printer,
   ReceiptText,
@@ -15,6 +16,12 @@ import {
 } from "lucide-react";
 import { GlassSurface } from "@/components/layout/GlassSurface";
 import { PaymentMethodBadgeIcon } from "@/components/pos/MedicineAndPaymentVisuals";
+import {
+  CountUpCurrency,
+  CountUpNumber,
+  SpotlightCard,
+} from "@/components/ui/react-bits";
+import { downloadCsvFile, getTodayCsvDateStamp } from "@/lib/csv-export";
 import { formatRs, isSameLocalDay, roundCurrency } from "@/lib/pos-engine";
 import type { SaleRecord, SoldUnitType } from "@/types/pos";
 
@@ -56,6 +63,7 @@ export function BillsHistoryWorkspace({
   const [searchQuery, setSearchQuery] = useState("");
   const [returningSaleId, setReturningSaleId] = useState<string | null>(null);
   const [returnBanner, setReturnBanner] = useState<string | null>(null);
+  const [exportBanner, setExportBanner] = useState<string | null>(null);
 
   const kpis = useMemo(() => {
     let todaySales = 0;
@@ -106,84 +114,149 @@ export function BillsHistoryWorkspace({
     );
   }, [sales, searchQuery]);
 
+  const handleDownloadBillsCsv = () => {
+    const headers = [
+      "Invoice #",
+      "Date / Time",
+      "Status",
+      "Payment Method",
+      "Discount",
+      "Gross Subtotal (Rs)",
+      "Discount Saved (Rs)",
+      "Net Total (Rs)",
+      "Total Units",
+      "Items Summary",
+      "Returned At",
+    ] as const;
+
+    const rows = sortedFilteredSales.map((sale) => {
+      const totalUnits = sale.items.reduce(
+        (acc, it) => acc + it.baseUnitsDeducted,
+        0
+      );
+      const itemsSummary = sale.items
+        .map(
+          (it) =>
+            `${it.medicineName} [${formatSoldUnit(
+              it.soldUnitType,
+              it.packQuantitySold,
+              it.baseUnitsDeducted
+            )}]`
+        )
+        .join("; ");
+
+      return [
+        sale.invoiceNumber,
+        formatBillDateTime(sale.createdAt),
+        sale.status === "RETURNED" ? "RETURNED" : "COMPLETED",
+        sale.paymentMethod,
+        sale.discountLabel,
+        sale.subtotal,
+        sale.discountAmount,
+        sale.totalAmount,
+        totalUnits,
+        itemsSummary,
+        sale.returnedAt ? formatBillDateTime(sale.returnedAt) : "",
+      ];
+    });
+
+    downloadCsvFile(
+      `medpulse-bills-ledger-${getTodayCsvDateStamp()}.csv`,
+      headers,
+      rows
+    );
+    setExportBanner(
+      `Downloaded bills CSV ledger (${sortedFilteredSales.length} ${
+        sortedFilteredSales.length === 1 ? "invoice" : "invoices"
+      }).`
+    );
+  };
+
   return (
     <section
       aria-label="Bills history workspace"
       className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 pb-10 pt-5 sm:px-6"
     >
-      {/* 3 Porcelain KPI Summary Cards */}
+      {/* 3 React Bits Spotlight Porcelain KPI Summary Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <GlassSurface
-          variant="porcelain"
-          padding="md"
-          className="flex items-center gap-4"
+        <SpotlightCard
+          spotlightColor="rgba(22, 163, 74, 0.14)"
+          className="porcelain-card rounded-[22px] p-5"
         >
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] bg-[var(--accent-emerald-soft)] text-[var(--accent-emerald)]">
-            <Banknote strokeWidth={1.85} className="h-6 w-6" aria-hidden="true" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[13px] font-semibold text-[var(--text-secondary)]">
-              Today&apos;s Sales
+          <div className="flex items-center gap-4">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] bg-[var(--accent-emerald-soft)] text-[var(--accent-emerald)]">
+              <Banknote
+                strokeWidth={1.85}
+                className="h-6 w-6"
+                aria-hidden="true"
+              />
             </div>
-            <div className="tabular-nums text-[24px] font-bold tracking-[-0.02em] text-[var(--text-primary)]">
-              {formatRs(kpis.todaySales)}
+            <div className="min-w-0">
+              <div className="text-[13px] font-semibold text-[var(--text-secondary)]">
+                Today&apos;s Sales
+              </div>
+              <div className="text-[24px] font-bold tracking-[-0.02em] text-[var(--text-primary)]">
+                <CountUpCurrency amount={kpis.todaySales} />
+              </div>
             </div>
           </div>
-        </GlassSurface>
+        </SpotlightCard>
 
-        <GlassSurface
-          variant="porcelain"
-          padding="md"
-          className="flex items-center gap-4"
+        <SpotlightCard
+          spotlightColor="rgba(228, 247, 116, 0.28)"
+          className="porcelain-card rounded-[22px] p-5"
         >
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] bg-[var(--accent-sky-soft)] text-[var(--accent-sky-text)]">
-            <ReceiptText
-              strokeWidth={1.85}
-              className="h-6 w-6"
-              aria-hidden="true"
-            />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[13px] font-semibold text-[var(--text-secondary)]">
-              Bills Passed
+          <div className="flex items-center gap-4">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] bg-[var(--accent-sky-soft)] text-[var(--accent-sky-text)]">
+              <ReceiptText
+                strokeWidth={1.85}
+                className="h-6 w-6"
+                aria-hidden="true"
+              />
             </div>
-            <div className="tabular-nums text-[24px] font-bold tracking-[-0.02em] text-[var(--text-primary)]">
-              {kpis.todayBillsCount}{" "}
-              <span className="text-[13px] font-medium text-[var(--text-secondary)]">
-                today ({kpis.totalUnitsToday} units)
-              </span>
+            <div className="min-w-0">
+              <div className="text-[13px] font-semibold text-[var(--text-secondary)]">
+                Bills Passed
+              </div>
+              <div className="tabular-nums text-[24px] font-bold tracking-[-0.02em] text-[var(--text-primary)]">
+                <CountUpNumber value={kpis.todayBillsCount} />{" "}
+                <span className="text-[13px] font-medium text-[var(--text-secondary)]">
+                  today ({kpis.totalUnitsToday} units)
+                </span>
+              </div>
             </div>
           </div>
-        </GlassSurface>
+        </SpotlightCard>
 
-        <GlassSurface
-          variant="porcelain"
-          padding="md"
-          className="flex items-center gap-4"
+        <SpotlightCard
+          spotlightColor="rgba(22, 163, 74, 0.14)"
+          className="porcelain-card rounded-[22px] p-5"
         >
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] bg-[var(--accent-emerald-soft)] text-[var(--accent-emerald-text)]">
-            <BadgePercent
-              strokeWidth={1.85}
-              className="h-6 w-6"
-              aria-hidden="true"
-            />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[13px] font-semibold text-[var(--text-secondary)]">
-              Discounts Saved
+          <div className="flex items-center gap-4">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] bg-[var(--accent-emerald-soft)] text-[var(--accent-emerald-text)]">
+              <BadgePercent
+                strokeWidth={1.85}
+                className="h-6 w-6"
+                aria-hidden="true"
+              />
             </div>
-            <div className="tabular-nums text-[24px] font-bold tracking-[-0.02em] text-[var(--accent-emerald-text)]">
-              {formatRs(kpis.todayDiscounts)}
+            <div className="min-w-0">
+              <div className="text-[13px] font-semibold text-[var(--text-secondary)]">
+                Discounts Saved
+              </div>
+              <div className="text-[24px] font-bold tracking-[-0.02em] text-[var(--accent-emerald-text)]">
+                <CountUpCurrency amount={kpis.todayDiscounts} />
+              </div>
             </div>
           </div>
-        </GlassSurface>
+        </SpotlightCard>
       </div>
 
       {/* Header + Invoice Search Architectural Glass Panel */}
       <GlassSurface
         variant="panel"
         padding="md"
-        className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+        className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between"
       >
         <div className="flex items-center gap-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-[var(--accent-sky-soft)] text-[var(--accent-sky-text)]">
@@ -205,35 +278,68 @@ export function BillsHistoryWorkspace({
           </div>
         </div>
 
-        <search className="relative flex flex-1 items-center sm:max-w-sm">
-          <Search
-            aria-hidden="true"
-            strokeWidth={1.85}
-            className="pointer-events-none absolute left-4 h-5 w-5 text-[var(--text-secondary)]"
-          />
-          <input
-            type="search"
-            autoCorrect="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            aria-label="Search bills by invoice number, medicine, or payment method"
-            placeholder="Search invoice # or medicine…"
-            className="min-h-[48px] w-full rounded-[12px] border border-slate-900/12 bg-white/95 pl-12 pr-12 text-base font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] shadow-[var(--shadow-beautiful-sm)] transition-colors focus:border-[var(--accent-sky)] focus:bg-white focus:outline-none sm:text-[15px]"
-          />
-          {searchQuery ? (
-            <button
-              type="button"
-              onClick={() => setSearchQuery("")}
-              aria-label="Clear bill search"
-              className="tactile-press absolute right-1.5 flex h-11 w-11 items-center justify-center rounded-[10px] text-[var(--text-secondary)] hover:bg-slate-900/5 hover:text-[var(--text-primary)]"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          ) : null}
-        </search>
+        <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
+          <search className="relative flex flex-1 items-center sm:max-w-sm">
+            <Search
+              aria-hidden="true"
+              strokeWidth={1.85}
+              className="pointer-events-none absolute left-4 h-5 w-5 text-[var(--text-secondary)]"
+            />
+            <input
+              type="search"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label="Search bills by invoice number, medicine, or payment method"
+              placeholder="Search invoice # or medicine…"
+              className="min-h-[48px] w-full rounded-[12px] border border-slate-900/12 bg-white/95 pl-12 pr-12 text-base font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] shadow-[var(--shadow-beautiful-sm)] transition-colors focus:border-[var(--accent-sky)] focus:bg-white focus:outline-none sm:text-[15px]"
+            />
+            {searchQuery ? (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                aria-label="Clear bill search"
+                className="tactile-press absolute right-1.5 flex h-11 w-11 items-center justify-center rounded-[10px] text-[var(--text-secondary)] hover:bg-slate-900/5 hover:text-[var(--text-primary)]"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            ) : null}
+          </search>
+
+          <button
+            type="button"
+            onClick={handleDownloadBillsCsv}
+            disabled={sortedFilteredSales.length === 0}
+            className="tactile-press inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-full border border-slate-900/12 bg-white/95 px-4 text-[13px] font-bold text-[#141519] shadow-2xs transition-colors hover:border-[#141519]/30 hover:bg-white disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Download Bills CSV</span>
+          </button>
+        </div>
       </GlassSurface>
+
+      {exportBanner ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center justify-between gap-3 rounded-[18px] border border-emerald-700/20 bg-emerald-50 px-4 py-3 text-[13px] font-bold text-emerald-950"
+        >
+          <div className="flex items-center gap-2">
+            <Check className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+            <span>{exportBanner}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setExportBanner(null)}
+            aria-label="Dismiss CSV download confirmation"
+            className="tactile-press flex h-8 w-8 items-center justify-center rounded-full hover:bg-emerald-900/10"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
 
       {returnBanner ? (
         <div

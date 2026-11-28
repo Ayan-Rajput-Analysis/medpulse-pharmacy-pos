@@ -6,7 +6,9 @@ import {
   AlertTriangle,
   Check,
   ClipboardList,
+  ExternalLink,
   Loader2,
+  Lock,
   Minus,
   Monitor,
   Package,
@@ -46,6 +48,8 @@ export interface OwnerMobileAdminAppProps {
   todaySalesRs: number;
   lowStockCount: number;
   syncStatus: BackendSyncStatus;
+  fullScreen?: boolean;
+  onLockAdmin?: () => void;
   onRestock: (
     medicineId: string,
     deltaBaseUnits: number
@@ -58,7 +62,7 @@ export interface OwnerMobileAdminAppProps {
     saleId: string
   ) => Promise<{ ok: true; invoiceNumber: string } | { ok: false; error: string }>;
   onPrintReceipt: (sale: SaleRecord) => void;
-  onSwitchToWebView: () => void;
+  onSwitchToWebView?: () => void;
 }
 
 export function OwnerMobileAdminApp({
@@ -66,6 +70,8 @@ export function OwnerMobileAdminApp({
   sales,
   todaySalesRs,
   syncStatus,
+  fullScreen = false,
+  onLockAdmin,
   onRestock,
   onSaveMedicine,
   onReturnBill,
@@ -140,39 +146,91 @@ export function OwnerMobileAdminApp({
   };
 
   return (
-    <div className="flex flex-col items-center justify-center py-2">
-      {/* Top Info Banner above Phone Frame */}
-      <div className="mb-3 flex flex-wrap items-center justify-center gap-2 text-center">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#141519] px-3.5 py-1 text-[12px] font-extrabold text-[#E4F774]">
-          <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Phase 3 · Store Owner Admin Mobile App (Live Synced)</span>
-        </span>
-        <button
-          type="button"
-          onClick={onSwitchToWebView}
-          className="tactile-press inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-slate-900/15 bg-white px-3 text-[12px] font-bold text-[#141519] hover:bg-[#E4F774]"
-        >
-          <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Expand to Full Web View</span>
-        </button>
-      </div>
+    <div
+      className={
+        fullScreen
+          ? "flex min-h-dvh w-full flex-col items-center bg-[#141519]/95"
+          : "flex flex-col items-center justify-center py-2"
+      }
+    >
+      {/* Top Info Banner above Phone Frame (Preview mode only) */}
+      {!fullScreen ? (
+        <div className="mb-3 flex flex-wrap items-center justify-center gap-2 text-center">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#141519] px-3.5 py-1 text-[12px] font-extrabold text-[#E4F774]">
+            <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Phase 3 · Store Owner Admin Mobile App (Live Synced)</span>
+          </span>
+          <Link
+            href="/mobile"
+            className="tactile-press inline-flex min-h-[32px] items-center gap-1.5 rounded-full bg-[#E4F774] px-3 text-[12px] font-extrabold text-[#141519] ring-1 ring-[#141519]/20 hover:brightness-95"
+          >
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Open Full-Screen /mobile PWA</span>
+          </Link>
+          {onSwitchToWebView ? (
+            <button
+              type="button"
+              onClick={onSwitchToWebView}
+              className="tactile-press inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-slate-900/15 bg-white px-3 text-[12px] font-bold text-[#141519] hover:bg-[#E4F774]"
+            >
+              <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Expand to Full Web View</span>
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
-      {/* SMARTPHONE SHELL (430px iPhone/Android Owner Admin App) */}
-      <div className="relative flex h-[790px] w-full max-w-[430px] flex-col overflow-hidden rounded-[42px] border-[8px] border-[#141519] bg-[#F4F6F2] shadow-2xl">
+      {/* SMARTPHONE SHELL (430px frame in Web Preview, edge-to-edge native PWA on /mobile) */}
+      <div
+        className={
+          fullScreen
+            ? "relative mx-auto flex min-h-dvh w-full max-w-lg flex-col bg-[#F4F6F2] shadow-2xl"
+            : "relative flex h-[790px] w-full max-w-[430px] flex-col overflow-hidden rounded-[42px] border-[8px] border-[#141519] bg-[#F4F6F2] shadow-2xl"
+        }
+      >
         {/* Top Mobile App Obsidian Status & Store Header */}
-        <div className="bg-[#141519] px-4 pb-3.5 pt-3 text-white">
+        <div
+          className={`bg-[#141519] px-4 pb-3.5 pt-3 text-white ${
+            fullScreen ? "sticky top-0 z-20" : ""
+          }`}
+        >
           {/* Dynamic Island / Status Bar */}
-          <div className="mb-2.5 flex items-center justify-between text-[11px] font-bold text-white/75">
-            <span>MedPulse Owner App</span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-0.5 text-[10px] font-extrabold text-[#E4F774]">
-              <span
-                aria-hidden="true"
-                className={`h-1.5 w-1.5 rounded-full ${
-                  syncStatus === "live" ? "bg-[#E4F774]" : "bg-amber-400"
-                }`}
-              />
-              {syncStatus === "live" ? "LIVE COUNTER SYNC" : "OFFLINE CACHE"}
-            </span>
+          <div className="mb-2.5 flex items-center justify-between gap-2 text-[11px] font-bold text-white/75">
+            <div className="flex items-center gap-2">
+              <span>MedPulse Owner App</span>
+              {fullScreen ? (
+                <Link
+                  href="/"
+                  className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-white/20"
+                >
+                  <Monitor className="h-3 w-3" aria-hidden="true" />
+                  <span>Web Admin</span>
+                </Link>
+              ) : null}
+            </div>
+            <div className="flex items-center gap-1.5">
+              {onLockAdmin ? (
+                <button
+                  type="button"
+                  onClick={onLockAdmin}
+                  aria-label="Lock Admin"
+                  title="Lock Owner Admin with PIN"
+                  className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-white/20"
+                >
+                  <Lock className="h-3 w-3 text-[#E4F774]" aria-hidden="true" />
+                  <span>Lock</span>
+                </button>
+              ) : null}
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-0.5 text-[10px] font-extrabold text-[#E4F774]">
+                <span
+                  aria-hidden="true"
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    syncStatus === "live" ? "bg-[#E4F774]" : "bg-amber-400"
+                  }`}
+                />
+                {syncStatus === "live" ? "LIVE COUNTER SYNC" : "OFFLINE CACHE"}
+              </span>
+            </div>
           </div>
 
           <div className="flex items-center justify-between gap-2">
@@ -548,7 +606,9 @@ export function OwnerMobileAdminApp({
         {/* Bottom Mobile App Navigation Bar */}
         <nav
           aria-label="Owner Mobile App bottom navigation"
-          className="grid grid-cols-4 gap-1 border-t border-slate-900/10 bg-[#141519] px-2 py-2 text-white"
+          className={`grid grid-cols-4 gap-1 border-t border-slate-900/10 bg-[#141519] px-2 py-2 text-white ${
+            fullScreen ? "sticky bottom-0 z-20 pb-[max(0.5rem,env(safe-area-inset-bottom))]" : ""
+          }`}
         >
           <button
             type="button"

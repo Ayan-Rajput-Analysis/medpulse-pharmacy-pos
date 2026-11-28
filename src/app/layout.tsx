@@ -20,6 +20,11 @@ export const metadata: Metadata = {
   title: "MedPulse POS | Medical Store Billing & Live Stock",
   description:
     "Clinical counter billing, selective medicine discounts, 80mm thermal receipts, and live pharmacy inventory management.",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: "/icon.svg",
+    apple: "/icon.svg",
+  },
 };
 
 export default function RootLayout({

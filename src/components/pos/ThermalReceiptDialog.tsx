@@ -141,6 +141,22 @@ export function ThermalReceiptDialog({
                 </div>
               </div>
 
+              {sale.status === "RETURNED" ? (
+                <div className="my-2 rounded-[8px] border-2 border-dashed border-black bg-slate-100 px-2.5 py-2 text-center">
+                  <div className="text-[12px] font-extrabold tracking-wide text-black">
+                    RETURNED / WAPSI SLIP
+                  </div>
+                  <div className="text-[10px] font-bold text-slate-800">
+                    ALL ITEMS RESTORED TO STOCK
+                  </div>
+                  {sale.returnedAt ? (
+                    <div className="mt-0.5 tabular-nums font-mono text-[9px] font-semibold text-slate-700">
+                      Returned: {formatReceiptDateTime(sale.returnedAt)}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+
               {/* Invoice Metadata */}
               <div className="space-y-1 border-b border-dashed border-slate-400 py-2.5 text-[11px]">
                 <div className="flex items-center justify-between gap-2">

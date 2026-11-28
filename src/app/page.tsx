@@ -2,6 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AlertTriangle, CheckCircle2, X } from "lucide-react";
+import {
+  AdminPinLockGate,
+  MobileConnectDialog,
+  useAdminPinLock,
+} from "@/components/admin/AdminSecurityAndConnectModals";
 import { OwnerMobileAdminApp } from "@/components/admin/OwnerMobileAdminApp";
 import { BillsHistoryWorkspace } from "@/components/bills/BillsHistoryWorkspace";
 import {
@@ -70,6 +75,8 @@ export default function HomePage() {
   const [isResetting, setIsResetting] = useState(false);
   const [demoResetToast, setDemoResetToast] = useState(false);
   const [globalErrorToast, setGlobalErrorToast] = useState<string | null>(null);
+  const [connectPhoneOpen, setConnectPhoneOpen] = useState(false);
+  const { lockAdmin } = useAdminPinLock();
   const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -249,7 +256,7 @@ export default function HomePage() {
   };
 
   return (
-    <>
+    <AdminPinLockGate surfaceLabel="Owner Admin Portal">
       <div className="no-print mx-auto flex min-h-screen w-full max-w-[1520px] flex-1 flex-col p-2 sm:p-4 lg:p-5">
         <div className="medpulse-board-shell flex flex-1 flex-col gap-4 rounded-[26px] p-3 sm:rounded-[32px] sm:p-5 lg:flex-row lg:gap-6 lg:p-6">
           {/* Left Vertical Obsidian Sidebar Dock */}
@@ -278,6 +285,8 @@ export default function HomePage() {
                 setActiveTab("inventory");
               }}
               onResetDemo={handleResetDemo}
+              onConnectPhoneClick={() => setConnectPhoneOpen(true)}
+              onLockAdminClick={lockAdmin}
             />
 
             <main className="flex-1">
@@ -293,6 +302,7 @@ export default function HomePage() {
                   onReturnBill={handleReturnBill}
                   onPrintReceipt={(sale) => setReceiptSale(sale)}
                   onSwitchToWebView={() => setAdminDeviceMode("web")}
+                  onLockAdmin={lockAdmin}
                 />
               ) : activeTab === "bills" ? (
                 <BillsHistoryWorkspace
@@ -366,6 +376,11 @@ export default function HomePage() {
         sale={receiptSale}
         onClose={() => setReceiptSale(null)}
       />
-    </>
+
+      <MobileConnectDialog
+        open={connectPhoneOpen}
+        onClose={() => setConnectPhoneOpen(false)}
+      />
+    </AdminPinLockGate>
   );
 }

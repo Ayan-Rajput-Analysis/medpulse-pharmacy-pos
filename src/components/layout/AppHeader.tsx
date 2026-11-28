@@ -7,14 +7,17 @@ import {
   CheckCircle2,
   ClipboardList,
   HeartPulse,
+  Lock,
   Monitor,
   Package,
   Plus,
   RotateCcw,
   Smartphone,
   Sparkles,
+  Wifi,
 } from "lucide-react";
 import { MotionConfig, motion } from "motion/react";
+import { LivePulseBadge } from "@/components/ui/react-bits";
 import type { BackendSyncStatus } from "@/lib/pos-api-client";
 import { formatRs } from "@/lib/pos-engine";
 import type { ActiveTab } from "@/types/pos";
@@ -33,6 +36,8 @@ export interface AppHeaderProps {
   onLowStockClick?: () => void;
   onQuickAddMedicineClick?: () => void;
   onResetDemo?: () => void;
+  onConnectPhoneClick?: () => void;
+  onLockAdminClick?: () => void;
 }
 
 interface NavTabItem {
@@ -240,6 +245,8 @@ export function AppHeader({
   onLowStockClick,
   onQuickAddMedicineClick,
   onResetDemo,
+  onConnectPhoneClick,
+  onLockAdminClick,
 }: AppHeaderProps) {
   const hasLowStock = lowStockCount > 0;
   const syncInfo = getSyncLabel(syncStatus);
@@ -249,18 +256,15 @@ export function AppHeader({
       <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
         {/* Left Editorial Display Title with Inline Badges (Owner Admin Portal) */}
         <div>
-          <div className="mb-1 flex items-center gap-2 text-[12px] font-semibold text-[var(--text-secondary)]">
+          <div className="mb-1 flex flex-wrap items-center gap-2 text-[12px] font-semibold text-[var(--text-secondary)]">
             <span className="font-bold text-[var(--text-primary)]">
               MedPulse Owner Admin Portal
             </span>
-            <span>·</span>
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="h-2 w-2 rounded-full bg-[#16A34A]"
-              />
-              <span>{syncInfo.text} (Connected to Counter Desktop POS)</span>
-            </span>
+            <span aria-hidden="true">·</span>
+            <LivePulseBadge
+              status={syncStatus}
+              label={`${syncInfo.text} (Connected to Counter Desktop POS)`}
+            />
           </div>
 
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[24px] font-bold leading-[1.18] tracking-[-0.03em] text-[#141519] sm:text-[30px]">
@@ -413,6 +417,31 @@ export function AppHeader({
             />
             <span>{isResetting ? "Resetting…" : "Reset Demo"}</span>
           </button>
+
+          {/* Phone Sync & Admin Lock Controls */}
+          {onConnectPhoneClick ? (
+            <button
+              type="button"
+              onClick={onConnectPhoneClick}
+              className="tactile-press inline-flex min-h-[44px] items-center gap-2 rounded-full border border-slate-900/12 bg-white/95 px-3.5 text-[13px] font-bold text-[#141519] shadow-2xs hover:border-[#141519]/30 hover:bg-white"
+            >
+              <Wifi className="h-4 w-4 shrink-0 text-[#16A34A]" aria-hidden="true" />
+              <span>Connect Phone (/mobile)</span>
+            </button>
+          ) : null}
+
+          {onLockAdminClick ? (
+            <button
+              type="button"
+              onClick={onLockAdminClick}
+              aria-label="Lock Admin Portal"
+              title="Lock Owner Admin Portal with 4-digit PIN"
+              className="tactile-press inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-900/12 bg-white/95 px-3.5 text-[13px] font-bold text-[#141519] shadow-2xs hover:border-rose-500/40 hover:bg-rose-50 hover:text-rose-800"
+            >
+              <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Lock Admin</span>
+            </button>
+          ) : null}
 
           {/* Phase 2 Desktop Counter POS Pill CTA */}
           <Link

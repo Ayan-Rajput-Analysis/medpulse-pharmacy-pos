@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import {
   AlertTriangle,
   Check,
+  Download,
   Edit3,
   Loader2,
   Minus,
@@ -23,6 +24,12 @@ import {
   CapsuleStockMeter,
   MedicineStudioVisual,
 } from "@/components/pos/MedicineAndPaymentVisuals";
+import {
+  CountUpCurrency,
+  CountUpNumber,
+  SpotlightCard,
+} from "@/components/ui/react-bits";
+import { downloadCsvFile, getTodayCsvDateStamp } from "@/lib/csv-export";
 import {
   formatPackBreakdown,
   formatRs,
@@ -254,15 +261,60 @@ export function LiveStockWorkspace({
     setStatusMessage(`Removed ${med.name} from active inventory.`);
   };
 
+  const handleDownloadStockCsv = () => {
+    const headers = [
+      "Name",
+      "Generic",
+      "Category",
+      "Stock Units",
+      "Pack Breakdown",
+      "Unit Price",
+      "Min Threshold",
+      "Status",
+    ] as const;
+
+    const rows = activeMedicines.map((med) => {
+      const st = getStockStatus(med);
+      const statusLabel =
+        st === "out"
+          ? "Out of Stock"
+          : st === "low"
+            ? "Low Stock"
+            : "High / Healthy Stock";
+      return [
+        med.name,
+        med.genericName,
+        med.category,
+        med.stockQuantity,
+        formatPackBreakdown(med.stockQuantity, med),
+        med.unitPrice,
+        med.minStockThreshold,
+        statusLabel,
+      ];
+    });
+
+    downloadCsvFile(
+      `medpulse-live-stock-${getTodayCsvDateStamp()}.csv`,
+      headers,
+      rows
+    );
+    setStatusMessage(
+      `Downloaded live stock CSV backup (${activeMedicines.length} medicines).`
+    );
+  };
+
   return (
     <section
       aria-label="Owner Admin Live Stock workspace"
       className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 pb-10 pt-2"
     >
-      {/* OWNER ADMIN 3-CARD BENTO COMMAND OVERVIEW (High Stock vs Low Stock vs Live Counter Sync) */}
+      {/* OWNER ADMIN 3-CARD BENTO COMMAND OVERVIEW (React Bits SpotlightCard + CountUp) */}
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
         {/* Bento 1: High / Healthy Stock Card */}
-        <div className="porcelain-card flex flex-col justify-between gap-3 rounded-[22px] p-4">
+        <SpotlightCard
+          spotlightColor="rgba(22, 163, 74, 0.14)"
+          className="porcelain-card flex flex-col justify-between gap-3 rounded-[22px] p-4"
+        >
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#141519]">
               <TrendingUp className="h-4 w-4 text-emerald-600" aria-hidden="true" />
@@ -279,9 +331,10 @@ export function LiveStockWorkspace({
             </button>
           </div>
           <div className="flex items-baseline gap-1.5">
-            <span className="tabular-nums text-[30px] font-extrabold leading-none tracking-[-0.03em] text-[#141519]">
-              {counts.high}
-            </span>
+            <CountUpNumber
+              value={counts.high}
+              className="text-[30px] font-extrabold leading-none tracking-[-0.03em] text-[#141519]"
+            />
             <span className="tabular-nums text-[13px] font-semibold text-[var(--text-secondary)]">
               / {counts.all} medicines healthy ·{" "}
               {counts.totalUnits.toLocaleString("en-PK")} units
@@ -293,10 +346,13 @@ export function LiveStockWorkspace({
             segments={8}
             size="lg"
           />
-        </div>
+        </SpotlightCard>
 
         {/* Bento 2: Volt-Lime Low & Out of Stock Alert Card (#E4F774) */}
-        <div className="volt-bento-card flex flex-col justify-between gap-3 rounded-[22px] p-4">
+        <SpotlightCard
+          spotlightColor="rgba(255, 255, 255, 0.45)"
+          className="volt-bento-card flex flex-col justify-between gap-3 rounded-[22px] p-4"
+        >
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#141519]">
               <AlertTriangle className="h-4 w-4 text-[#141519]" aria-hidden="true" />
@@ -313,9 +369,10 @@ export function LiveStockWorkspace({
             </button>
           </div>
           <div className="flex items-baseline gap-1.5">
-            <span className="tabular-nums text-[30px] font-extrabold leading-none tracking-[-0.03em] text-[#141519]">
-              {counts.low + counts.out}
-            </span>
+            <CountUpNumber
+              value={counts.low + counts.out}
+              className="text-[30px] font-extrabold leading-none tracking-[-0.03em] text-[#141519]"
+            />
             <span className="text-[13px] font-bold text-[#141519]/80">
               items need owner restock
             </span>
@@ -326,10 +383,13 @@ export function LiveStockWorkspace({
             segments={8}
             size="lg"
           />
-        </div>
+        </SpotlightCard>
 
         {/* Bento 3: Deep Obsidian Live Counter Sync & Quick Add Card (#141519) */}
-        <div className="obsidian-bento-card flex flex-col justify-between gap-3 rounded-[22px] p-4">
+        <SpotlightCard
+          spotlightColor="rgba(228, 247, 116, 0.22)"
+          className="obsidian-bento-card flex flex-col justify-between gap-3 rounded-[22px] p-4"
+        >
           <div className="flex items-start justify-between gap-2">
             <div>
               <div className="text-[14px] font-bold leading-snug text-white">
@@ -338,7 +398,7 @@ export function LiveStockWorkspace({
               <p className="mt-0.5 tabular-nums text-[12px] font-medium text-white/75">
                 Counter Sales Today:{" "}
                 <strong className="text-[#E4F774]">
-                  {formatRs(todaySalesRs)}
+                  <CountUpCurrency amount={todaySalesRs} />
                 </strong>
               </p>
             </div>
@@ -364,7 +424,7 @@ export function LiveStockWorkspace({
               <span>Counter POS</span>
             </Link>
           </div>
-        </div>
+        </SpotlightCard>
       </div>
 
       {/* Top Architectural Glass Toolbar */}
@@ -385,18 +445,33 @@ export function LiveStockWorkspace({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleOpenAdd}
-            className="tactile-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[#141519] px-4 text-[14px] font-semibold text-white shadow-[var(--shadow-beautiful-sm)] hover:bg-[#272932]"
-          >
-            <PackagePlus
-              strokeWidth={1.9}
-              className="h-4 w-4 shrink-0 text-[#E4F774]"
-              aria-hidden="true"
-            />
-            <span>Add New Medicine</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleDownloadStockCsv}
+              className="tactile-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-slate-900/12 bg-white px-4 text-[13px] font-bold text-[#141519] shadow-[var(--shadow-beautiful-sm)] hover:bg-[#E4F774]"
+            >
+              <Download
+                strokeWidth={1.9}
+                className="h-4 w-4 shrink-0"
+                aria-hidden="true"
+              />
+              <span>Download Stock CSV</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleOpenAdd}
+              className="tactile-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[#141519] px-4 text-[14px] font-semibold text-white shadow-[var(--shadow-beautiful-sm)] hover:bg-[#272932]"
+            >
+              <PackagePlus
+                strokeWidth={1.9}
+                className="h-4 w-4 shrink-0 text-[#E4F774]"
+                aria-hidden="true"
+              />
+              <span>Add New Medicine</span>
+            </button>
+          </div>
         </div>
 
         {/* Semantic Search + Filter Pills */}
