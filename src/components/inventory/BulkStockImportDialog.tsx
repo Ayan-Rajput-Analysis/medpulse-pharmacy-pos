@@ -297,7 +297,7 @@ export function BulkStockImportDialog({
       { match: "brufen 400mg", boxes: "4" },
       { match: "panadol 500mg", boxes: "5" },
       { match: "augmentin 625mg", boxes: "3" },
-      { match: "risek 20mg", boxes: "4" },
+      { match: "flagyl 400mg", boxes: "4" },
       { match: "ponstan forte", boxes: "3" },
       { match: "arinac forte", boxes: "2" },
     ];
