@@ -549,8 +549,8 @@ export function LiveStockWorkspace({
               spellCheck={false}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="Search inventory by brand, generic name, or category"
-              placeholder="Search live stock by name or generic…"
+              aria-label="Search inventory by medicine name or category"
+              placeholder="Search live stock by medicine name…"
               className="min-h-[48px] w-full rounded-[12px] border border-slate-900/12 bg-white/95 pl-12 pr-12 text-base font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] shadow-[var(--shadow-beautiful-sm)] transition-colors focus:border-[var(--accent-sky)] focus:bg-white focus:outline-none sm:text-[15px]"
             />
             {searchQuery ? (
@@ -712,9 +712,6 @@ export function LiveStockWorkspace({
                           </span>
                         )}
                       </div>
-                      <p className="mt-1 text-[14px] font-medium text-[var(--text-secondary)]">
-                        {med.genericName}
-                      </p>
                     </div>
                   </div>
 

@@ -520,6 +520,7 @@ export function OwnerMobileAdminApp({
               {filteredMedicines.map((med) => {
                 const st = getStockStatus(med);
                 const stripUnits = getUnitMultiplier(med, "STRIP");
+                const boxUnits = getUnitMultiplier(med, "BOX");
                 const isBusy = busyId === med.id;
                 const fullBoxCap = Math.max(
                   med.minStockThreshold * 3,
@@ -543,8 +544,14 @@ export function OwnerMobileAdminApp({
                               {med.category}
                             </span>
                           </div>
-                          <p className="truncate text-[11px] font-medium text-[var(--text-secondary)]">
-                            {med.genericName} · {formatRs(med.unitPrice)}/u
+                          <p className="truncate tabular-nums text-[11px] font-semibold text-[var(--text-secondary)]">
+                            {formatRs(med.unitPrice)}/u
+                            {stripUnits > 1
+                              ? ` · Pack: ${formatRs(med.unitPrice * stripUnits)}`
+                              : ""}
+                            {boxUnits > 1
+                              ? ` · Box: ${formatRs(med.unitPrice * boxUnits)}`
+                              : ""}
                           </p>
                           <p className="tabular-nums text-[11px] font-bold text-[#141519]">
                             {formatPackBreakdown(med.stockQuantity, med)}
@@ -649,9 +656,9 @@ export function OwnerMobileAdminApp({
                             setEditingMedicine(med);
                             setDialogOpen(true);
                           }}
-                          className="tactile-press inline-flex h-8 items-center rounded-lg border border-slate-900/12 bg-white px-2 text-[11px] font-bold text-[#141519]"
+                          className="tactile-press inline-flex h-8 items-center rounded-lg border border-slate-900/12 bg-white px-2.5 text-[11px] font-bold text-[#141519] hover:bg-[#E4F774]"
                         >
-                          Edit
+                          Edit / Price
                         </button>
                       </div>
                     </div>
