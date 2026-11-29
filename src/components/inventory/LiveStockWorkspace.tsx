@@ -66,6 +66,7 @@ export interface LiveStockWorkspaceProps {
   onRemoveMedicine: (
     medicineId: string
   ) => Promise<{ ok: true } | { ok: false; error: string }>;
+  onOpenBillsTab?: () => void;
 }
 
 export function LiveStockWorkspace({
@@ -75,6 +76,7 @@ export function LiveStockWorkspace({
   onRestock,
   onSaveMedicine,
   onRemoveMedicine,
+  onOpenBillsTab,
 }: LiveStockWorkspaceProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] =
@@ -312,20 +314,40 @@ export function LiveStockWorkspace({
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
         {/* Bento 1: High / Healthy Stock Card */}
         <SpotlightCard
-          spotlightColor="rgba(22, 163, 74, 0.14)"
-          className="porcelain-card flex flex-col justify-between gap-3 rounded-[22px] p-4"
+          onClick={() => setActiveFilter("high")}
+          spotlightColor={
+            activeFilter === "high"
+              ? "rgba(255, 255, 255, 0.45)"
+              : "rgba(22, 163, 74, 0.14)"
+          }
+          className={`flex cursor-pointer flex-col justify-between gap-3 rounded-[22px] p-4 transition-all ${
+            activeFilter === "high"
+              ? "volt-bento-card ring-2 ring-[#141519]"
+              : "porcelain-card hover:border-[#141519]/25"
+          }`}
         >
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#141519]">
-              <TrendingUp className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+              <TrendingUp
+                className={`h-4 w-4 ${
+                  activeFilter === "high" ? "text-[#141519]" : "text-emerald-600"
+                }`}
+                aria-hidden="true"
+              />
               <span>High / Healthy Stock</span>
             </span>
             <button
               type="button"
-              onClick={() =>
-                setActiveFilter(activeFilter === "high" ? "all" : "high")
-              }
-              className="rounded-full bg-emerald-100 px-2.5 py-0.5 tabular-nums text-[11px] font-extrabold text-emerald-900 hover:bg-emerald-200"
+              aria-pressed={activeFilter === "high"}
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveFilter("high");
+              }}
+              className={`rounded-full px-2.5 py-0.5 tabular-nums text-[11px] font-extrabold transition-colors ${
+                activeFilter === "high"
+                  ? "bg-[#141519] text-[#E4F774]"
+                  : "bg-emerald-100 text-emerald-900 hover:bg-emerald-200"
+              }`}
             >
               {counts.high} High Stock
             </button>
@@ -335,7 +357,13 @@ export function LiveStockWorkspace({
               value={counts.high}
               className="text-[30px] font-extrabold leading-none tracking-[-0.03em] text-[#141519]"
             />
-            <span className="tabular-nums text-[13px] font-semibold text-[var(--text-secondary)]">
+            <span
+              className={`tabular-nums text-[13px] font-semibold ${
+                activeFilter === "high"
+                  ? "text-[#141519]/80"
+                  : "text-[var(--text-secondary)]"
+              }`}
+            >
               / {counts.all} medicines healthy ·{" "}
               {counts.totalUnits.toLocaleString("en-PK")} units
             </span>
@@ -348,22 +376,44 @@ export function LiveStockWorkspace({
           />
         </SpotlightCard>
 
-        {/* Bento 2: Volt-Lime Low & Out of Stock Alert Card (#E4F774) */}
+        {/* Bento 2: Low & Out of Stock Alert Card */}
         <SpotlightCard
-          spotlightColor="rgba(255, 255, 255, 0.45)"
-          className="volt-bento-card flex flex-col justify-between gap-3 rounded-[22px] p-4"
+          onClick={() => setActiveFilter("low")}
+          spotlightColor={
+            activeFilter === "low" || activeFilter === "out"
+              ? "rgba(255, 255, 255, 0.45)"
+              : "rgba(217, 119, 6, 0.16)"
+          }
+          className={`flex cursor-pointer flex-col justify-between gap-3 rounded-[22px] p-4 transition-all ${
+            activeFilter === "low" || activeFilter === "out"
+              ? "volt-bento-card ring-2 ring-[#141519]"
+              : "porcelain-card hover:border-[#141519]/25"
+          }`}
         >
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#141519]">
-              <AlertTriangle className="h-4 w-4 text-[#141519]" aria-hidden="true" />
+              <AlertTriangle
+                className={`h-4 w-4 ${
+                  activeFilter === "low" || activeFilter === "out"
+                    ? "text-[#141519]"
+                    : "text-amber-600"
+                }`}
+                aria-hidden="true"
+              />
               <span>Low &amp; Empty Stock</span>
             </span>
             <button
               type="button"
-              onClick={() =>
-                setActiveFilter(activeFilter === "low" ? "out" : "low")
-              }
-              className="rounded-full bg-white/95 px-2.5 py-0.5 tabular-nums text-[11px] font-extrabold text-[#141519] hover:bg-white"
+              aria-pressed={activeFilter === "low" || activeFilter === "out"}
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveFilter(activeFilter === "low" ? "out" : "low");
+              }}
+              className={`rounded-full px-2.5 py-0.5 tabular-nums text-[11px] font-extrabold transition-colors ${
+                activeFilter === "low" || activeFilter === "out"
+                  ? "bg-[#141519] text-[#E4F774]"
+                  : "bg-amber-100 text-amber-950 hover:bg-amber-200"
+              }`}
             >
               {counts.low} Low · {counts.out} Out
             </button>
@@ -373,7 +423,13 @@ export function LiveStockWorkspace({
               value={counts.low + counts.out}
               className="text-[30px] font-extrabold leading-none tracking-[-0.03em] text-[#141519]"
             />
-            <span className="text-[13px] font-bold text-[#141519]/80">
+            <span
+              className={`text-[13px] font-bold ${
+                activeFilter === "low" || activeFilter === "out"
+                  ? "text-[#141519]/80"
+                  : "text-[var(--text-secondary)]"
+              }`}
+            >
               items need owner restock
             </span>
           </div>
@@ -391,17 +447,21 @@ export function LiveStockWorkspace({
           className="obsidian-bento-card flex flex-col justify-between gap-3 rounded-[22px] p-4"
         >
           <div className="flex items-start justify-between gap-2">
-            <div>
+            <button
+              type="button"
+              onClick={onOpenBillsTab}
+              className="text-left transition-opacity hover:opacity-90"
+            >
               <div className="text-[14px] font-bold leading-snug text-white">
                 Connected to Counter Desktop App
               </div>
               <p className="mt-0.5 tabular-nums text-[12px] font-medium text-white/75">
                 Counter Sales Today:{" "}
-                <strong className="text-[#E4F774]">
+                <strong className="underline decoration-[#E4F774]/60 underline-offset-2 text-[#E4F774]">
                   <CountUpCurrency amount={todaySalesRs} />
                 </strong>
               </p>
-            </div>
+            </button>
             <Sparkles
               className="h-4 w-4 shrink-0 text-[#E4F774]"
               aria-hidden="true"

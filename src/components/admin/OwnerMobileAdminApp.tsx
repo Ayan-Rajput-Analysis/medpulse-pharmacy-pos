@@ -259,46 +259,105 @@ export function OwnerMobileAdminApp({
           <div className="mt-3 grid grid-cols-3 gap-2">
             <button
               type="button"
+              aria-pressed={mobileTab === "high"}
               onClick={() => setMobileTab("high")}
-              className="flex flex-col rounded-[14px] bg-white/10 p-2.5 text-left transition-colors hover:bg-white/15"
+              className={`tactile-press flex flex-col rounded-[14px] p-2.5 text-left transition-all ${
+                mobileTab === "high"
+                  ? "bg-[#E4F774] text-[#141519] shadow-sm ring-2 ring-[#E4F774]/45"
+                  : "bg-white/10 text-white hover:bg-white/15"
+              }`}
             >
-              <span className="text-[10px] font-bold text-emerald-300">
+              <span
+                className={`text-[10px] font-extrabold uppercase ${
+                  mobileTab === "high" ? "text-[#141519]" : "text-emerald-300"
+                }`}
+              >
                 High Stock
               </span>
-              <span className="mt-0.5 tabular-nums text-[18px] font-extrabold text-white">
+              <span
+                className={`mt-0.5 tabular-nums text-[18px] font-extrabold ${
+                  mobileTab === "high" ? "text-[#141519]" : "text-white"
+                }`}
+              >
                 {stats.high}
               </span>
-              <span className="text-[10px] text-white/65">Healthy items</span>
+              <span
+                className={`text-[10px] ${
+                  mobileTab === "high"
+                    ? "font-bold text-[#141519]/85"
+                    : "text-white/65"
+                }`}
+              >
+                Healthy items
+              </span>
             </button>
 
             <button
               type="button"
+              aria-pressed={mobileTab === "low"}
               onClick={() => setMobileTab("low")}
-              className="flex flex-col rounded-[14px] bg-[#E4F774] p-2.5 text-left text-[#141519]"
+              className={`tactile-press flex flex-col rounded-[14px] p-2.5 text-left transition-all ${
+                mobileTab === "low"
+                  ? "bg-[#E4F774] text-[#141519] shadow-sm ring-2 ring-[#E4F774]/45"
+                  : "bg-white/10 text-white hover:bg-white/15"
+              }`}
             >
-              <span className="text-[10px] font-extrabold uppercase">
+              <span
+                className={`text-[10px] font-extrabold uppercase ${
+                  mobileTab === "low" ? "text-[#141519]" : "text-amber-300"
+                }`}
+              >
                 Low / Out
               </span>
-              <span className="mt-0.5 tabular-nums text-[18px] font-extrabold">
+              <span
+                className={`mt-0.5 tabular-nums text-[18px] font-extrabold ${
+                  mobileTab === "low" ? "text-[#141519]" : "text-white"
+                }`}
+              >
                 {stats.lowAndOut}
               </span>
-              <span className="text-[10px] font-bold">
+              <span
+                className={`text-[10px] ${
+                  mobileTab === "low"
+                    ? "font-bold text-[#141519]/85"
+                    : "text-white/65"
+                }`}
+              >
                 {stats.low} Low · {stats.out} Out
               </span>
             </button>
 
             <button
               type="button"
+              aria-pressed={mobileTab === "bills"}
               onClick={() => setMobileTab("bills")}
-              className="flex flex-col rounded-[14px] bg-white/10 p-2.5 text-left transition-colors hover:bg-white/15"
+              className={`tactile-press flex flex-col rounded-[14px] p-2.5 text-left transition-all ${
+                mobileTab === "bills"
+                  ? "bg-[#E4F774] text-[#141519] shadow-sm ring-2 ring-[#E4F774]/45"
+                  : "bg-white/10 text-white hover:bg-white/15"
+              }`}
             >
-              <span className="text-[10px] font-bold text-[#E4F774]">
+              <span
+                className={`text-[10px] font-extrabold uppercase ${
+                  mobileTab === "bills" ? "text-[#141519]" : "text-[#E4F774]"
+                }`}
+              >
                 Counter Sale
               </span>
-              <span className="mt-0.5 truncate tabular-nums text-[14px] font-extrabold text-white">
+              <span
+                className={`mt-0.5 truncate tabular-nums text-[14px] font-extrabold ${
+                  mobileTab === "bills" ? "text-[#141519]" : "text-white"
+                }`}
+              >
                 {formatRs(todaySalesRs)}
               </span>
-              <span className="text-[10px] text-white/65">
+              <span
+                className={`text-[10px] ${
+                  mobileTab === "bills"
+                    ? "font-bold text-[#141519]/85"
+                    : "text-white/65"
+                }`}
+              >
                 {sales.length} bills
               </span>
             </button>

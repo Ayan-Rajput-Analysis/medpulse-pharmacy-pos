@@ -320,6 +320,7 @@ export default function HomePage() {
                   onRestock={handleRestock}
                   onSaveMedicine={handleSaveMedicine}
                   onRemoveMedicine={handleRemoveMedicine}
+                  onOpenBillsTab={() => setActiveTab("bills")}
                 />
               )}
             </main>
