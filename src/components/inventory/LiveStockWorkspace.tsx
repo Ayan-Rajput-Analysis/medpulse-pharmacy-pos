@@ -43,6 +43,7 @@ import {
   MedicineFormDialog,
   type MedicineSaveOutcome,
 } from "./MedicineFormDialog";
+import { BulkStockImportDialog } from "./BulkStockImportDialog";
 
 export type InventoryFilter =
   | "all"
@@ -83,6 +84,7 @@ export function LiveStockWorkspace({
     useState<InventoryFilter>(initialFilter);
 
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [bulkDialogOpen, setBulkDialogOpen] = useState(false);
   const [editingMedicine, setEditingMedicine] = useState<Medicine | null>(null);
 
   const [customRestockId, setCustomRestockId] = useState<string | null>(null);
@@ -506,6 +508,19 @@ export function LiveStockWorkspace({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setBulkDialogOpen(true)}
+              className="tactile-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-[#141519] bg-[#E4F774] px-4 text-[13px] font-extrabold text-[#141519] shadow-[var(--shadow-beautiful-sm)] hover:brightness-97"
+            >
+              <Sparkles
+                strokeWidth={1.9}
+                className="h-4 w-4 shrink-0"
+                aria-hidden="true"
+              />
+              <span>Bulk Stock / Parchi</span>
+            </button>
+
             <button
               type="button"
               onClick={handleDownloadStockCsv}
@@ -1043,6 +1058,14 @@ export function LiveStockWorkspace({
           setEditingMedicine(null);
         }}
         onSave={handleDialogSave}
+      />
+
+      <BulkStockImportDialog
+        open={bulkDialogOpen}
+        medicines={medicines}
+        onClose={() => setBulkDialogOpen(false)}
+        onSaveMedicine={onSaveMedicine}
+        onBulkComplete={(msg) => setStatusMessage(msg)}
       />
     </section>
   );

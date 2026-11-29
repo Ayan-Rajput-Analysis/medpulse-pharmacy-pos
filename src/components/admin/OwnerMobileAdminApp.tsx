@@ -25,6 +25,7 @@ import {
   MedicineFormDialog,
   type MedicineSaveOutcome,
 } from "@/components/inventory/MedicineFormDialog";
+import { BulkStockImportDialog } from "@/components/inventory/BulkStockImportDialog";
 import {
   CapsuleStockMeter,
   MedicineStudioVisual,
@@ -84,6 +85,7 @@ export function OwnerMobileAdminApp({
   const [returningSaleId, setReturningSaleId] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [bulkDialogOpen, setBulkDialogOpen] = useState(false);
   const [editingMedicine, setEditingMedicine] = useState<Medicine | null>(null);
 
   const activeMedicines = useMemo(
@@ -242,17 +244,27 @@ export function OwnerMobileAdminApp({
                 Real-time inventory from Counter Desktop PC
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setEditingMedicine(null);
-                setDialogOpen(true);
-              }}
-              className="tactile-press inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[#E4F774] px-3 text-[12px] font-extrabold text-[#141519]"
-            >
-              <PackagePlus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>+ Add Item</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setBulkDialogOpen(true)}
+                className="tactile-press inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[#E4F774]/40 bg-white/10 px-2.5 text-[11px] font-extrabold text-[#E4F774] hover:bg-white/20"
+              >
+                <PackagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Bulk Box</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingMedicine(null);
+                  setDialogOpen(true);
+                }}
+                className="tactile-press inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[#E4F774] px-3 text-[12px] font-extrabold text-[#141519]"
+              >
+                <PackagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>+ Add Item</span>
+              </button>
+            </div>
           </div>
 
           {/* Mobile 3-Card Compact Bento Strip */}
@@ -746,6 +758,14 @@ export function OwnerMobileAdminApp({
           }
           return res;
         }}
+      />
+
+      <BulkStockImportDialog
+        open={bulkDialogOpen}
+        medicines={medicines}
+        onClose={() => setBulkDialogOpen(false)}
+        onSaveMedicine={onSaveMedicine}
+        onBulkComplete={(msg) => setToastMsg(msg)}
       />
     </div>
   );

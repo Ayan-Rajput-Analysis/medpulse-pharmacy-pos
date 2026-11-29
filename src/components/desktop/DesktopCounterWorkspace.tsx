@@ -1354,7 +1354,7 @@ export function DesktopCounterWorkspace({
                   }}
                   className="tactile-press min-h-[42px] rounded-full bg-[#141519] px-5 text-[13px] font-bold text-[#E4F774]"
                 >
-                  Show All 14 Medicines
+                  Show All {medicines.filter((m) => m.isActive).length} Medicines
                 </button>
               </div>
             ) : (
@@ -1459,8 +1459,6 @@ export function DesktopCounterWorkspace({
                               ) : null}
                             </div>
                             <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[12px] font-medium text-[var(--text-secondary)]">
-                              <span>{medicine.genericName}</span>
-                              <span>·</span>
                               <span className="tabular-nums font-bold text-[#141519]">
                                 {formatPackBreakdown(
                                   medicine.stockQuantity,
