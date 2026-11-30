@@ -13,8 +13,9 @@ import {
   Check,
   Copy,
   Delete,
+  Download,
   ExternalLink,
-  KeyRound,
+  Loader2,
   Lock,
   Monitor,
   ShieldCheck,
@@ -25,6 +26,7 @@ import {
 } from "lucide-react";
 
 const LOCK_STORAGE_KEY = "medpulse_admin_locked";
+const MOBILE_UNLOCKED_KEY = "medpulse_mobile_unlocked";
 const PIN_STORAGE_KEY = "medpulse_owner_pin";
 const DEFAULT_OWNER_PIN = "1234";
 
@@ -39,7 +41,11 @@ function notifyLockListeners() {
 function subscribeAdminLock(listener: () => void): () => void {
   lockListeners.add(listener);
   const handleStorage = (e: StorageEvent) => {
-    if (e.key === PIN_STORAGE_KEY || e.key === LOCK_STORAGE_KEY) {
+    if (
+      e.key === PIN_STORAGE_KEY ||
+      e.key === LOCK_STORAGE_KEY ||
+      e.key === MOBILE_UNLOCKED_KEY
+    ) {
       listener();
     }
   };
@@ -71,8 +77,8 @@ function getOwnerPinSnapshot(): string {
   if (typeof window === "undefined") return DEFAULT_OWNER_PIN;
   try {
     const stored = window.localStorage.getItem(PIN_STORAGE_KEY);
-    if (stored && /^\d{4}$/.test(stored)) {
-      return stored;
+    if (stored && stored.trim().length >= 4) {
+      return stored.trim();
     }
   } catch {
     // Ignore storage read failure
@@ -88,6 +94,7 @@ export function lockAdminSession(): void {
   if (typeof window === "undefined") return;
   try {
     window.sessionStorage.setItem(LOCK_STORAGE_KEY, "1");
+    window.sessionStorage.removeItem(MOBILE_UNLOCKED_KEY);
   } catch {
     // Ignore storage write failure
   }
@@ -98,6 +105,7 @@ export function unlockAdminSession(): void {
   if (typeof window === "undefined") return;
   try {
     window.sessionStorage.removeItem(LOCK_STORAGE_KEY);
+    window.sessionStorage.setItem(MOBILE_UNLOCKED_KEY, "1");
   } catch {
     // Ignore storage write failure
   }
@@ -105,10 +113,11 @@ export function unlockAdminSession(): void {
 }
 
 export function updateOwnerPin(nextPin: string): boolean {
-  if (!/^\d{4}$/.test(nextPin)) return false;
+  const clean = nextPin.trim();
+  if (clean.length < 4 || clean.length > 32) return false;
   if (typeof window === "undefined") return false;
   try {
-    window.localStorage.setItem(PIN_STORAGE_KEY, nextPin);
+    window.localStorage.setItem(PIN_STORAGE_KEY, clean);
     notifyLockListeners();
     return true;
   } catch {
@@ -147,49 +156,115 @@ export function AdminPinLockGate({
   surfaceLabel = "Owner Admin Portal",
 }: AdminPinLockGateProps) {
   const { isLocked, ownerPin, unlockAdmin } = useAdminPinLock();
-  const [enteredPin, setEnteredPin] = useState("");
+  const [serverRequiresMobileLogin, setServerRequiresMobileLogin] =
+    useState(false);
+  const [enteredPassword, setEnteredPassword] = useState("");
   const [pinError, setPinError] = useState<string | null>(null);
+  const [isVerifying, setIsVerifying] = useState(false);
 
-  if (!isLocked) {
+  const isMobileSurface = surfaceLabel === "Owner Mobile App";
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+    if (!isMobileSurface) return;
+
+    let active = true;
+    const checkServerPasswordGate = async () => {
+      try {
+        const alreadyUnlocked =
+          window.sessionStorage.getItem(MOBILE_UNLOCKED_KEY) === "1";
+        if (alreadyUnlocked) return;
+
+        const res = await fetch("/api/pos/owner-app-auth", {
+          cache: "no-store",
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          hasCustomPassword?: boolean;
+        };
+        if (active && data?.ok && data.hasCustomPassword) {
+          setServerRequiresMobileLogin(true);
+        }
+      } catch {
+        // Offline fallback uses local lock state
+      }
+    };
+    void checkServerPasswordGate();
+    return () => {
+      active = false;
+    };
+  }, [isMobileSurface]);
+
+  const effectiveLocked = isLocked || (isMobileSurface && serverRequiresMobileLogin);
+
+  if (!effectiveLocked) {
     return <>{children}</>;
   }
 
-  const handleDigit = (digit: string) => {
-    setPinError(null);
-    setEnteredPin((prev) => {
-      if (prev.length >= 4) return prev;
-      const next = prev + digit;
-      if (next.length === 4) {
-        if (next === ownerPin) {
-          window.setTimeout(() => {
-            unlockAdmin();
-            setEnteredPin("");
-          }, 80);
-        } else {
-          window.setTimeout(() => {
-            setPinError("Incorrect 4-digit PIN. Default PIN is 1234.");
-            setEnteredPin("");
-          }, 80);
-        }
-      }
-      return next;
-    });
-  };
+  const verifyAndUnlock = async (candidate: string) => {
+    const clean = candidate.trim();
+    if (!clean) {
+      setPinError("Please enter your Owner App password.");
+      return;
+    }
 
-  const handleUnlockSubmit = () => {
-    if (enteredPin === ownerPin) {
-      setPinError(null);
-      setEnteredPin("");
+    setIsVerifying(true);
+    setPinError(null);
+    try {
+      const res = await fetch("/api/pos/owner-app-auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "verify_password",
+          password: clean,
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        valid?: boolean;
+        error?: string;
+      };
+      if (res.ok && data.valid) {
+        updateOwnerPin(clean);
+        setServerRequiresMobileLogin(false);
+        setEnteredPassword("");
+        setIsVerifying(false);
+        unlockAdmin();
+        return;
+      }
+    } catch {
+      // Fallback to local password comparison when offline
+    }
+
+    setIsVerifying(false);
+    if (clean === ownerPin) {
+      setServerRequiresMobileLogin(false);
+      setEnteredPassword("");
       unlockAdmin();
     } else {
-      setPinError("Enter your 4-digit Owner PIN (default: 1234).");
-      setEnteredPin("");
+      setPinError(
+        "Incorrect Owner Password. Enter the password set when downloading the Owner App (default: 1234)."
+      );
+      setEnteredPassword("");
+    }
+  };
+
+  const handleDigit = (digit: string) => {
+    setPinError(null);
+    const next = enteredPassword + digit;
+    setEnteredPassword(next);
+    if (next.length === 4 && /^\d{4}$/.test(ownerPin) && next === ownerPin) {
+      window.setTimeout(() => {
+        void verifyAndUnlock(next);
+      }, 60);
     }
   };
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col items-center justify-center p-4">
-      <div className="obsidian-bento-card flex w-full flex-col gap-5 rounded-[28px] border border-white/15 p-6 text-white shadow-2xl">
+      <div className="obsidian-bento-card flex w-full flex-col gap-4 rounded-[28px] border border-white/15 p-6 text-white shadow-2xl">
         <div className="flex flex-col items-center gap-2 text-center">
           <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#E4F774] text-[#141519] shadow-md">
             <Lock className="h-6 w-6" strokeWidth={2.2} aria-hidden="true" />
@@ -198,31 +273,31 @@ export function AdminPinLockGate({
             {surfaceLabel} Locked
           </h1>
           <p className="text-[13px] font-medium text-white/75">
-            Enter 4-digit Owner PIN to view or adjust store inventory.
+            Enter the Owner Password you set on the Admin Portal when
+            downloading the Owner App.
           </p>
         </div>
 
-        {/* 4 PIN Indicators */}
-        <div
-          aria-label={`Entered ${enteredPin.length} of 4 PIN digits`}
-          className="flex items-center justify-center gap-3 py-1"
+        {/* Full Alphanumeric / PIN Password Input */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void verifyAndUnlock(enteredPassword);
+          }}
+          className="flex flex-col gap-2"
         >
-          {[0, 1, 2, 3].map((slot) => {
-            const filled = slot < enteredPin.length;
-            return (
-              <span
-                key={slot}
-                className={`flex h-12 w-12 items-center justify-center rounded-[14px] border text-[20px] font-extrabold transition-colors ${
-                  filled
-                    ? "border-[#E4F774] bg-[#E4F774] text-[#141519]"
-                    : "border-white/20 bg-white/8 text-white/40"
-                }`}
-              >
-                {filled ? "●" : ""}
-              </span>
-            );
-          })}
-        </div>
+          <input
+            type="password"
+            value={enteredPassword}
+            onChange={(e) => {
+              setEnteredPassword(e.target.value);
+              setPinError(null);
+            }}
+            placeholder="Type Owner Password or 4-digit PIN…"
+            aria-label="Owner App Password"
+            className="min-h-[48px] w-full rounded-[14px] border border-white/20 bg-white/10 px-4 text-center font-mono text-[16px] font-extrabold tracking-wider text-[#E4F774] placeholder:font-sans placeholder:text-[13px] placeholder:font-medium placeholder:tracking-normal placeholder:text-white/50 focus:border-[#E4F774] focus:outline-none"
+          />
+        </form>
 
         {pinError ? (
           <div
@@ -233,14 +308,14 @@ export function AdminPinLockGate({
           </div>
         ) : null}
 
-        {/* Numeric Keypad 0-9 */}
-        <div className="grid grid-cols-3 gap-2.5">
+        {/* Numeric Keypad 0-9 for quick tap */}
+        <div className="grid grid-cols-3 gap-2">
           {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((digit) => (
             <button
               key={digit}
               type="button"
               onClick={() => handleDigit(digit)}
-              className="tactile-press flex min-h-[50px] items-center justify-center rounded-[14px] border border-white/12 bg-white/10 font-mono text-[18px] font-extrabold text-white hover:bg-[#E4F774] hover:text-[#141519]"
+              className="tactile-press flex min-h-[46px] items-center justify-center rounded-[14px] border border-white/12 bg-white/10 font-mono text-[17px] font-extrabold text-white hover:bg-[#E4F774] hover:text-[#141519]"
             >
               {digit}
             </button>
@@ -248,28 +323,28 @@ export function AdminPinLockGate({
           <button
             type="button"
             onClick={() => {
-              setEnteredPin("");
+              setEnteredPassword("");
               setPinError(null);
             }}
-            className="tactile-press flex min-h-[50px] items-center justify-center rounded-[14px] border border-white/12 bg-white/5 text-[12px] font-bold text-white/85 hover:bg-white/15"
+            className="tactile-press flex min-h-[46px] items-center justify-center rounded-[14px] border border-white/12 bg-white/5 text-[12px] font-bold text-white/85 hover:bg-white/15"
           >
             Clear
           </button>
           <button
             type="button"
             onClick={() => handleDigit("0")}
-            className="tactile-press flex min-h-[50px] items-center justify-center rounded-[14px] border border-white/12 bg-white/10 font-mono text-[18px] font-extrabold text-white hover:bg-[#E4F774] hover:text-[#141519]"
+            className="tactile-press flex min-h-[46px] items-center justify-center rounded-[14px] border border-white/12 bg-white/10 font-mono text-[17px] font-extrabold text-white hover:bg-[#E4F774] hover:text-[#141519]"
           >
             0
           </button>
           <button
             type="button"
             onClick={() => {
-              setEnteredPin((prev) => prev.slice(0, -1));
+              setEnteredPassword((prev) => prev.slice(0, -1));
               setPinError(null);
             }}
-            aria-label="Backspace PIN digit"
-            className="tactile-press flex min-h-[50px] items-center justify-center rounded-[14px] border border-white/12 bg-white/5 text-white/85 hover:bg-white/15"
+            aria-label="Backspace password character"
+            className="tactile-press flex min-h-[46px] items-center justify-center rounded-[14px] border border-white/12 bg-white/5 text-white/85 hover:bg-white/15"
           >
             <Delete className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -278,11 +353,16 @@ export function AdminPinLockGate({
         <div className="flex flex-col gap-2 pt-1">
           <button
             type="button"
-            onClick={handleUnlockSubmit}
-            className="tactile-press inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[#E4F774] px-5 text-[14px] font-extrabold text-[#141519] hover:brightness-95"
+            disabled={isVerifying}
+            onClick={() => void verifyAndUnlock(enteredPassword)}
+            className="tactile-press inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[#E4F774] px-5 text-[14px] font-extrabold text-[#141519] hover:brightness-95 disabled:opacity-50"
           >
-            <Unlock className="h-4 w-4" aria-hidden="true" />
-            <span>Unlock Admin</span>
+            {isVerifying ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Unlock className="h-4 w-4" aria-hidden="true" />
+            )}
+            <span>Unlock Owner App</span>
           </button>
 
           <Link
@@ -309,21 +389,44 @@ interface NetworkInfoPayload {
   port?: number;
 }
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
 export function MobileConnectDialog({
   open,
   onClose,
 }: MobileConnectDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const pointerStartedOnBackdropRef = useRef(false);
+  const deferredPromptRef = useRef<BeforeInstallPromptEvent | null>(null);
   const titleId = useId();
+
   const [lanIps, setLanIps] = useState<string[]>([]);
   const [port, setPort] = useState<number>(3000);
   const [netFetched, setNetFetched] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
 
   const { ownerPin, setOwnerPin } = useAdminPinLock();
-  const [newPinDraft, setNewPinDraft] = useState("");
-  const [pinSavedNotice, setPinSavedNotice] = useState<string | null>(null);
+  const [downloadPassword, setDownloadPassword] = useState("");
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [downloadSuccess, setDownloadSuccess] = useState<string | null>(null);
+  const [isDownloading, setIsDownloading] = useState(false);
+
+  useEffect(() => {
+    const handleBeforeInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      deferredPromptRef.current = event as BeforeInstallPromptEvent;
+    };
+    window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+    return () => {
+      window.removeEventListener(
+        "beforeinstallprompt",
+        handleBeforeInstallPrompt
+      );
+    };
+  }, []);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -350,7 +453,7 @@ export function MobileConnectDialog({
             setPort(data.port);
           }
         } catch {
-          // Fallback to localhost when offline
+          // Fallback to current origin
         } finally {
           if (active) setNetFetched(true);
         }
@@ -366,9 +469,15 @@ export function MobileConnectDialog({
   }, [open]);
 
   const primaryLanIp = lanIps[0] ?? null;
-  const mobileUrl = primaryLanIp
-    ? `http://${primaryLanIp}:${port}/mobile`
-    : `http://localhost:${port}/mobile`;
+  const mobileOrigin =
+    typeof window !== "undefined" &&
+    window.location.hostname !== "localhost" &&
+    window.location.hostname !== "127.0.0.1"
+      ? window.location.origin
+      : primaryLanIp
+        ? `http://${primaryLanIp}:${port}`
+        : `http://localhost:${port}`;
+  const mobileUrl = `${mobileOrigin}/mobile`;
 
   const handleCopy = async () => {
     try {
@@ -376,7 +485,80 @@ export function MobileConnectDialog({
       setCopiedUrl(true);
       window.setTimeout(() => setCopiedUrl(false), 2500);
     } catch {
-      // Clipboard blocked in some contexts
+      // Clipboard blocked
+    }
+  };
+
+  const handleSetPasswordAndDownloadApp = async (
+    e: React.FormEvent<HTMLFormElement>
+  ) => {
+    e.preventDefault();
+    const cleanPassword = downloadPassword.trim();
+    if (cleanPassword.length < 4 || cleanPassword.length > 32) {
+      setDownloadError(
+        "Please enter an Owner App password (at least 4 characters or digits)."
+      );
+      return;
+    }
+
+    setIsDownloading(true);
+    setDownloadError(null);
+    setDownloadSuccess(null);
+
+    try {
+      const res = await fetch("/api/pos/owner-app-auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "set_password",
+          password: cleanPassword,
+        }),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !data.ok) {
+        setIsDownloading(false);
+        setDownloadError(data.error ?? "Failed to save Owner password.");
+        return;
+      }
+
+      setOwnerPin(cleanPassword);
+      // Clear mobile unlocked flag so opening the Owner Mobile App prompts for this password
+      try {
+        window.sessionStorage.removeItem(MOBILE_UNLOCKED_KEY);
+      } catch {
+        // Ignore
+      }
+
+      // 1. Trigger native PWA / WebAPK install prompt if browser captured beforeinstallprompt
+      if (deferredPromptRef.current) {
+        try {
+          const promptEvt = deferredPromptRef.current;
+          deferredPromptRef.current = null;
+          await promptEvt.prompt();
+        } catch {
+          // Continue with direct file download below
+        }
+      }
+
+      // 2. Download the standalone MedPulse-Owner-Mobile-App package file immediately
+      const downloadUrl = `/api/pos/owner-app-download?origin=${encodeURIComponent(
+        mobileOrigin
+      )}`;
+      const link = document.createElement("a");
+      link.href = downloadUrl;
+      link.download = "MedPulse-Owner-Mobile-App.html";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      setIsDownloading(false);
+      setDownloadPassword("");
+      setDownloadSuccess(
+        `Owner Password "${cleanPassword}" saved & MedPulse-Owner-Mobile-App file downloaded! When you open the Owner Mobile App, enter "${cleanPassword}" to unlock your live sales & stock.`
+      );
+    } catch {
+      setIsDownloading(false);
+      setDownloadError("Network error while saving Owner App password.");
     }
   };
 
@@ -384,7 +566,6 @@ export function MobileConnectDialog({
     pointerStartedOnBackdropRef.current = e.target === dialogRef.current;
   };
 
-  // Fallback for browsers that do not natively support dialog closedby="any"
   const handleClick = (e: React.MouseEvent<HTMLDialogElement>) => {
     const dialog = dialogRef.current;
     if (!dialog || !dialog.open) return;
@@ -415,65 +596,154 @@ export function MobileConnectDialog({
       onClose={() => {
         if (open) onClose();
       }}
-      className="medpulse-dialog w-full max-w-[520px]"
+      className="medpulse-dialog w-full max-w-[560px]"
     >
       {open ? (
         <div className="glass-panel flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-[var(--radius-xl)]">
           {/* Header */}
-          <div className="flex items-center justify-between gap-3 border-b border-slate-900/8 px-5 py-4">
+          <div className="flex items-center justify-between gap-3 border-b border-slate-900/8 bg-[#141519] px-5 py-4 text-white">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#141519] text-[#E4F774]">
-                <Wifi className="h-5 w-5" aria-hidden="true" />
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#E4F774] text-[#141519]">
+                <Download className="h-5 w-5" aria-hidden="true" />
               </div>
               <div>
                 <h2
                   id={titleId}
-                  className="text-[17px] font-extrabold text-[#141519]"
+                  className="text-[17px] font-extrabold text-white"
                 >
-                  Connect Store Owner Phone (/mobile PWA)
+                  Download Owner Mobile App (APK / WebApp)
                 </h2>
-                <p className="text-[12px] font-medium text-[var(--text-secondary)]">
-                  Real-time Wi-Fi link synced directly with Counter Desktop PC
+                <p className="text-[12px] font-medium text-white/75">
+                  Set your Owner Password first — the same password will unlock
+                  your mobile app.
                 </p>
               </div>
             </div>
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close phone connection dialog"
-              className="tactile-press flex h-10 w-10 items-center justify-center rounded-full border border-slate-900/10 bg-white text-[#141519] hover:bg-slate-100"
+              aria-label="Close download owner app dialog"
+              className="tactile-press flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
 
           <div className="flex flex-col gap-4 overflow-y-auto overscroll-contain p-5">
-            {/* Detected Shop Wi-Fi LAN URL Box */}
-            <div className="obsidian-bento-card flex flex-col gap-3 rounded-[18px] p-4 text-white">
+            {/* STEP 1: Password-Gated Owner App Download */}
+            <form
+              onSubmit={(e) => void handleSetPasswordAndDownloadApp(e)}
+              className="porcelain-card flex flex-col gap-3 rounded-[18px] border-2 border-[#141519] p-4"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-[14px] font-extrabold text-[#141519]">
+                  <ShieldCheck
+                    className="h-5 w-5 text-emerald-700"
+                    aria-hidden="true"
+                  />
+                  <span>Step 1: Set Owner Password &amp; Download App</span>
+                </div>
+                <span className="rounded-full bg-[#E4F774] px-2.5 py-0.5 text-[11px] font-extrabold text-[#141519]">
+                  Current: {ownerPin}
+                </span>
+              </div>
+
+              <p className="text-[12px] font-medium text-[var(--text-secondary)]">
+                Type the password you want for your Owner Mobile App. As soon as
+                you confirm, the Owner App file downloads and locks with this
+                password.
+              </p>
+
+              <div className="flex flex-col gap-2.5 sm:flex-row">
+                <input
+                  type="password"
+                  value={downloadPassword}
+                  onChange={(e) => {
+                    setDownloadPassword(e.target.value);
+                    setDownloadError(null);
+                  }}
+                  placeholder="Create Owner Password (e.g. admin786 or 1234)"
+                  aria-label="Create Owner App Password for download"
+                  className="min-h-[44px] flex-1 rounded-[12px] border border-slate-900/20 bg-white px-3.5 font-mono text-[14px] font-bold text-[#141519] placeholder:font-sans placeholder:font-normal focus:border-[#141519] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={isDownloading}
+                  className="tactile-press inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-[12px] bg-[#141519] px-4 text-[13px] font-extrabold text-[#E4F774] hover:bg-[#272932] disabled:opacity-50"
+                >
+                  {isDownloading ? (
+                    <Loader2
+                      className="h-4 w-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  <span>Set Password &amp; Download App</span>
+                </button>
+              </div>
+
+              {downloadError ? (
+                <div
+                  role="alert"
+                  className="rounded-[10px] bg-rose-50 px-3 py-2 text-[12px] font-bold text-rose-800"
+                >
+                  {downloadError}
+                </div>
+              ) : null}
+
+              {downloadSuccess ? (
+                <div
+                  role="status"
+                  className="flex flex-col gap-2 rounded-[12px] border border-[#141519]/20 bg-[#E4F774] p-3 text-[12px] font-extrabold text-[#141519]"
+                >
+                  <div className="flex items-start gap-2">
+                    <Check
+                      className="mt-0.5 h-4 w-4 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span>{downloadSuccess}</span>
+                  </div>
+                  <Link
+                    href="/mobile"
+                    onClick={onClose}
+                    className="tactile-press inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-full bg-[#141519] px-4 text-[12px] font-extrabold text-[#E4F774]"
+                  >
+                    <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>
+                      Open Owner Mobile App Now (Test Password Login) →
+                    </span>
+                  </Link>
+                </div>
+              ) : null}
+            </form>
+
+            {/* STEP 2: Direct Mobile Install Link (Shop Wi-Fi or Vercel HTTPS) */}
+            <div className="obsidian-bento-card flex flex-col gap-2.5 rounded-[18px] p-4 text-white">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-[12px] font-bold text-[#E4F774]">
-                  <Smartphone className="h-4 w-4" aria-hidden="true" />
+                  <Wifi className="h-4 w-4" aria-hidden="true" />
                   <span>
                     {primaryLanIp
-                      ? "Shop Wi-Fi Mobile App Address"
+                      ? "Step 2: Direct Mobile Install Link (Wi-Fi / Vercel)"
                       : !netFetched
-                        ? "Detecting local Wi-Fi IP…"
-                        : "Local Mobile App URL"}
+                        ? "Detecting network address…"
+                        : "Direct Mobile App Link"}
                   </span>
                 </span>
                 <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[10px] font-bold text-white/80">
-                  Port {port}
+                  WebAPK Ready
                 </span>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-white/15 bg-black/30 px-3.5 py-2.5">
-                <code className="break-all font-mono text-[14px] font-extrabold text-[#E4F774]">
+                <code className="break-all font-mono text-[13px] font-extrabold text-[#E4F774]">
                   {mobileUrl}
                 </code>
                 <button
                   type="button"
                   onClick={() => void handleCopy()}
-                  className="tactile-press inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full bg-[#E4F774] px-3 text-[12px] font-extrabold text-[#141519]"
+                  className="tactile-press inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full bg-[#E4F774] px-3 text-[11px] font-extrabold text-[#141519]"
                 >
                   {copiedUrl ? (
                     <>
@@ -488,84 +758,11 @@ export function MobileConnectDialog({
                   )}
                 </button>
               </div>
-
-              {lanIps.length > 1 ? (
-                <div className="text-[11px] text-white/70">
-                  Other detected adapters:{" "}
-                  {lanIps.slice(1).map((ip) => `http://${ip}:${port}/mobile`).join(", ")}
-                </div>
-              ) : null}
-            </div>
-
-            {/* Step-by-step Instructions */}
-            <div className="porcelain-card flex flex-col gap-2 rounded-[16px] p-4 text-[13px]">
-              <div className="font-extrabold text-[#141519]">
-                Apne Mobile Par Real App Ki Tarah Install Karne Ka Tariqa:
-              </div>
-              <ol className="list-inside list-decimal space-y-1.5 text-[12px] font-medium text-[var(--text-strong-muted)]">
-                <li>
-                  Ensure PC and Owner&apos;s Android/iPhone are connected to the{" "}
-                  <strong className="text-[#141519]">same shop Wi-Fi</strong>.
-                </li>
-                <li>
-                  Open Chrome (Android) or Safari (iPhone) and type{" "}
-                  <code className="rounded bg-slate-200 px-1.5 py-0.5 font-mono font-bold text-[#141519]">
-                    {mobileUrl}
-                  </code>
-                  .
-                </li>
-                <li>
-                  Tap browser menu{" "}
-                  <strong className="text-[#141519]">
-                    &ldquo;Add to Home Screen / Install App&rdquo;
-                  </strong>{" "}
-                  to install <strong className="text-[#141519]">MedPulse Owner Admin</strong> icon directly on your phone.
-                </li>
-              </ol>
-            </div>
-
-            {/* Owner PIN Configuration */}
-            <div className="porcelain-card flex flex-col gap-2.5 rounded-[16px] p-4">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-[13px] font-extrabold text-[#141519]">
-                  <ShieldCheck className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-                  <span>Owner Admin PIN Lock (Current: {ownerPin})</span>
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={4}
-                  value={newPinDraft}
-                  onChange={(e) => {
-                    setNewPinDraft(e.target.value.replace(/\D/g, "").slice(0, 4));
-                    setPinSavedNotice(null);
-                  }}
-                  placeholder="New 4-digit PIN"
-                  aria-label="Set new 4-digit Owner Admin PIN"
-                  className="min-h-[40px] w-40 rounded-[10px] border border-slate-900/15 bg-white px-3 font-mono text-[14px] font-bold tracking-widest text-[#141519] focus:border-[#141519] focus:outline-none"
-                />
-                <button
-                  type="button"
-                  disabled={!/^\d{4}$/.test(newPinDraft)}
-                  onClick={() => {
-                    if (setOwnerPin(newPinDraft)) {
-                      setPinSavedNotice(`Owner PIN updated to ${newPinDraft}.`);
-                      setNewPinDraft("");
-                    }
-                  }}
-                  className="tactile-press inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] bg-[#141519] px-3.5 text-[12px] font-extrabold text-[#E4F774] disabled:opacity-45"
-                >
-                  <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Save PIN</span>
-                </button>
-              </div>
-              {pinSavedNotice ? (
-                <div className="text-[12px] font-bold text-emerald-800">
-                  {pinSavedNotice}
-                </div>
-              ) : null}
+              <p className="text-[11px] text-white/75">
+                Open this link on Android Chrome (or deploy to Vercel &amp; wrap
+                via PWABuilder.com for a native <code>.apk</code>). On opening,
+                it asks for the Owner Password you set above.
+              </p>
             </div>
           </div>
 
@@ -576,7 +773,7 @@ export function MobileConnectDialog({
               className="tactile-press inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#E4F774] px-4 text-[13px] font-extrabold text-[#141519] ring-1 ring-[#141519]/15"
             >
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Preview /mobile Now</span>
+              <span>Open /mobile App</span>
             </Link>
             <button
               type="button"

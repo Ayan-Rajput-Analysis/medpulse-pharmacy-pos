@@ -14,7 +14,6 @@ import {
   RotateCcw,
   Smartphone,
   Sparkles,
-  Wifi,
 } from "lucide-react";
 import { MotionConfig, motion } from "motion/react";
 import { LivePulseBadge } from "@/components/ui/react-bits";
@@ -423,10 +422,10 @@ export function AppHeader({
             <button
               type="button"
               onClick={onConnectPhoneClick}
-              className="tactile-press inline-flex min-h-[44px] items-center gap-2 rounded-full border border-slate-900/12 bg-white/95 px-3.5 text-[13px] font-bold text-[#141519] shadow-2xs hover:border-[#141519]/30 hover:bg-white"
+              className="tactile-press inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[#141519] bg-white px-3.5 text-[13px] font-extrabold text-[#141519] shadow-2xs hover:bg-[#E4F774]"
             >
-              <Wifi className="h-4 w-4 shrink-0 text-[#16A34A]" aria-hidden="true" />
-              <span>Connect Phone (/mobile)</span>
+              <Smartphone className="h-4 w-4 shrink-0 text-[#16A34A]" aria-hidden="true" />
+              <span>Download Owner App (APK)</span>
             </button>
           ) : null}
 

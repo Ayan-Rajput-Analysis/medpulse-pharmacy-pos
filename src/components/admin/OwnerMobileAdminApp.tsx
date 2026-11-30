@@ -370,10 +370,60 @@ export function OwnerMobileAdminApp({
                     : "text-white/65"
                 }`}
               >
-                {sales.length} bills
+                {sales.filter((s) => s.status !== "RETURNED").length} passed ·{" "}
+                {sales.length} total
               </span>
             </button>
           </div>
+
+          {/* Most Recent Bill Passed Live Ticker inside Mobile Header */}
+          {sales.length > 0 ? (
+            (() => {
+              const latestSale =
+                sales.find((s) => s.status !== "RETURNED") ?? sales[0];
+              if (!latestSale) return null;
+              return (
+                <div className="mt-2.5 flex items-center justify-between gap-2 rounded-[12px] border border-white/12 bg-white/8 px-3 py-2 text-[11px]">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5 font-extrabold text-[#E4F774]">
+                      <span>Recent Bill: {latestSale.invoiceNumber}</span>
+                      <span>·</span>
+                      <span className="text-white">
+                        {formatRs(latestSale.totalAmount)} (
+                        {latestSale.paymentMethod})
+                      </span>
+                    </div>
+                    <p className="truncate text-[10px] font-medium text-white/75">
+                      {latestSale.items
+                        .map(
+                          (it) =>
+                            `${it.medicineName} (${it.baseUnitsDeducted}u)`
+                        )
+                        .join(", ")}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => onPrintReceipt(latestSale)}
+                      className="tactile-press rounded-full bg-[#E4F774] px-2.5 py-1 text-[10px] font-extrabold text-[#141519]"
+                    >
+                      Slip
+                    </button>
+                    {mobileTab !== "bills" ? (
+                      <button
+                        type="button"
+                        onClick={() => setMobileTab("bills")}
+                        className="tactile-press rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-white/25"
+                      >
+                        All Bills
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })()
+          ) : null}
         </div>
 
         {/* Toast Feedback inside Mobile Frame */}
