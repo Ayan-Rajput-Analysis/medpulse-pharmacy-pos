@@ -62,7 +62,7 @@ export async function POST(request: Request) {
           error:
             "Incorrect Owner Password. Enter the password you set when downloading the Owner App.",
         },
-        { status: 401 }
+        401
       );
     }
     return jsonNoStore({
