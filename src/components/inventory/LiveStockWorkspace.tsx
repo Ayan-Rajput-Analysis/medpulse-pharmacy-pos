@@ -13,7 +13,6 @@ import {
   PackagePlus,
   Plus,
   Search,
-  Sparkles,
   Trash2,
   TrendingUp,
   X,
@@ -312,9 +311,9 @@ export function LiveStockWorkspace({
       aria-label="Owner Admin Live Stock workspace"
       className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 pb-10 pt-2"
     >
-      {/* OWNER ADMIN 3-CARD BENTO COMMAND OVERVIEW (React Bits SpotlightCard + CountUp) */}
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-        {/* Bento 1: High / Healthy Stock Card */}
+      {/* OWNER ADMIN 3-CARD OVERVIEW */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        {/* Card 1: High / Healthy Stock */}
         <SpotlightCard
           onClick={() => setActiveFilter("high")}
           spotlightColor={
@@ -322,21 +321,22 @@ export function LiveStockWorkspace({
               ? "rgba(255, 255, 255, 0.45)"
               : "rgba(22, 163, 74, 0.14)"
           }
-          className={`flex cursor-pointer flex-col justify-between gap-3 rounded-[22px] p-4 transition-all ${
+          className={`flex cursor-pointer flex-col justify-between gap-3 rounded-[16px] p-5 transition-colors ${
             activeFilter === "high"
-              ? "volt-bento-card ring-2 ring-[#141519]"
+              ? "volt-bento-card ring-1 ring-[#141519]"
               : "porcelain-card hover:border-[#141519]/25"
           }`}
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#141519]">
+            <span className="inline-flex items-center gap-2 text-[13px] font-medium text-[#141519]">
               <TrendingUp
+                strokeWidth={1.6}
                 className={`h-4 w-4 ${
                   activeFilter === "high" ? "text-[#141519]" : "text-emerald-600"
                 }`}
                 aria-hidden="true"
               />
-              <span>High / Healthy Stock</span>
+              <span>High stock</span>
             </span>
             <button
               type="button"
@@ -345,28 +345,28 @@ export function LiveStockWorkspace({
                 e.stopPropagation();
                 setActiveFilter("high");
               }}
-              className={`rounded-full px-2.5 py-0.5 tabular-nums text-[11px] font-extrabold transition-colors ${
+              className={`rounded-[6px] px-2.5 py-0.5 tabular-nums text-[12px] font-medium transition-colors ${
                 activeFilter === "high"
                   ? "bg-[#141519] text-[#E4F774]"
                   : "bg-emerald-100 text-emerald-900 hover:bg-emerald-200"
               }`}
             >
-              {counts.high} High Stock
+              {counts.high} healthy
             </button>
           </div>
-          <div className="flex items-baseline gap-1.5">
+          <div className="flex items-baseline gap-2">
             <CountUpNumber
               value={counts.high}
-              className="text-[30px] font-extrabold leading-none tracking-[-0.03em] text-[#141519]"
+              className="text-[30px] font-semibold leading-none tracking-[-0.02em] text-[#141519]"
             />
             <span
-              className={`tabular-nums text-[13px] font-semibold ${
+              className={`tabular-nums text-[13px] font-normal ${
                 activeFilter === "high"
                   ? "text-[#141519]/80"
                   : "text-[var(--text-secondary)]"
               }`}
             >
-              / {counts.all} medicines healthy ·{" "}
+              of {counts.all} items ·{" "}
               {counts.totalUnits.toLocaleString("en-PK")} units
             </span>
           </div>
@@ -378,7 +378,7 @@ export function LiveStockWorkspace({
           />
         </SpotlightCard>
 
-        {/* Bento 2: Low & Out of Stock Alert Card */}
+        {/* Card 2: Low & Out of Stock */}
         <SpotlightCard
           onClick={() => setActiveFilter("low")}
           spotlightColor={
@@ -386,15 +386,16 @@ export function LiveStockWorkspace({
               ? "rgba(255, 255, 255, 0.45)"
               : "rgba(217, 119, 6, 0.16)"
           }
-          className={`flex cursor-pointer flex-col justify-between gap-3 rounded-[22px] p-4 transition-all ${
+          className={`flex cursor-pointer flex-col justify-between gap-3 rounded-[16px] p-5 transition-colors ${
             activeFilter === "low" || activeFilter === "out"
-              ? "volt-bento-card ring-2 ring-[#141519]"
+              ? "volt-bento-card ring-1 ring-[#141519]"
               : "porcelain-card hover:border-[#141519]/25"
           }`}
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#141519]">
+            <span className="inline-flex items-center gap-2 text-[13px] font-medium text-[#141519]">
               <AlertTriangle
+                strokeWidth={1.6}
                 className={`h-4 w-4 ${
                   activeFilter === "low" || activeFilter === "out"
                     ? "text-[#141519]"
@@ -402,7 +403,7 @@ export function LiveStockWorkspace({
                 }`}
                 aria-hidden="true"
               />
-              <span>Low &amp; Empty Stock</span>
+              <span>Low &amp; empty stock</span>
             </span>
             <button
               type="button"
@@ -411,28 +412,28 @@ export function LiveStockWorkspace({
                 e.stopPropagation();
                 setActiveFilter(activeFilter === "low" ? "out" : "low");
               }}
-              className={`rounded-full px-2.5 py-0.5 tabular-nums text-[11px] font-extrabold transition-colors ${
+              className={`rounded-[6px] px-2.5 py-0.5 tabular-nums text-[12px] font-medium transition-colors ${
                 activeFilter === "low" || activeFilter === "out"
                   ? "bg-[#141519] text-[#E4F774]"
                   : "bg-amber-100 text-amber-950 hover:bg-amber-200"
               }`}
             >
-              {counts.low} Low · {counts.out} Out
+              {counts.low} low · {counts.out} out
             </button>
           </div>
-          <div className="flex items-baseline gap-1.5">
+          <div className="flex items-baseline gap-2">
             <CountUpNumber
               value={counts.low + counts.out}
-              className="text-[30px] font-extrabold leading-none tracking-[-0.03em] text-[#141519]"
+              className="text-[30px] font-semibold leading-none tracking-[-0.02em] text-[#141519]"
             />
             <span
-              className={`text-[13px] font-bold ${
+              className={`text-[13px] font-normal ${
                 activeFilter === "low" || activeFilter === "out"
                   ? "text-[#141519]/80"
                   : "text-[var(--text-secondary)]"
               }`}
             >
-              items need owner restock
+              items need restock
             </span>
           </div>
           <CapsuleStockMeter
@@ -443,10 +444,10 @@ export function LiveStockWorkspace({
           />
         </SpotlightCard>
 
-        {/* Bento 3: Deep Obsidian Live Counter Sync & Quick Add Card (#141519) */}
+        {/* Card 3: Deep Obsidian Counter Sync & Actions (#141519) */}
         <SpotlightCard
-          spotlightColor="rgba(228, 247, 116, 0.22)"
-          className="obsidian-bento-card flex flex-col justify-between gap-3 rounded-[22px] p-4"
+          spotlightColor="rgba(228, 247, 116, 0.18)"
+          className="obsidian-bento-card flex flex-col justify-between gap-3 rounded-[16px] p-5"
         >
           <div className="flex items-start justify-between gap-2">
             <button
@@ -454,55 +455,51 @@ export function LiveStockWorkspace({
               onClick={onOpenBillsTab}
               className="text-left transition-opacity hover:opacity-90"
             >
-              <div className="text-[14px] font-bold leading-snug text-white">
-                Connected to Counter Desktop App
+              <div className="text-[13px] font-medium text-white/75">
+                Counter sales today
               </div>
-              <p className="mt-0.5 tabular-nums text-[12px] font-medium text-white/75">
-                Counter Sales Today:{" "}
-                <strong className="underline decoration-[#E4F774]/60 underline-offset-2 text-[#E4F774]">
-                  <CountUpCurrency amount={todaySalesRs} />
-                </strong>
-              </p>
+              <div className="mt-1 tabular-nums text-[26px] font-semibold leading-none tracking-[-0.02em] text-[#E4F774]">
+                <CountUpCurrency amount={todaySalesRs} />
+              </div>
             </button>
-            <Sparkles
-              className="h-4 w-4 shrink-0 text-[#E4F774]"
-              aria-hidden="true"
-            />
+            <span className="rounded-[6px] bg-white/10 px-2 py-0.5 text-[11px] font-medium text-white/80">
+              Counter synced
+            </span>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={handleOpenAdd}
-              className="tactile-press inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-full bg-white px-3 text-[12px] font-extrabold text-[#141519] hover:bg-[#E4F774]"
+              className="tactile-press inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-white px-3 text-[12px] font-semibold text-[#141519] hover:bg-[#E4F774]"
             >
-              <PackagePlus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>+ Add Medicine</span>
+              <PackagePlus strokeWidth={1.6} className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Add medicine</span>
             </button>
             <Link
               href="/desktop"
-              className="tactile-press inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 text-[12px] font-bold text-[#E4F774] hover:bg-white/20"
+              className="tactile-press inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-[10px] border border-white/15 bg-white/10 px-3 text-[12px] font-medium text-[#E4F774] hover:bg-white/20"
             >
-              <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
+              <Monitor strokeWidth={1.6} className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Counter POS</span>
             </Link>
           </div>
         </SpotlightCard>
       </div>
 
-      {/* Top Architectural Glass Toolbar */}
+      {/* Top Inventory Toolbar */}
       <GlassSurface variant="panel" padding="md" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-[#141519] text-[#E4F774]">
-              <Package strokeWidth={1.85} className="h-5 w-5" aria-hidden="true" />
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[#141519] text-[#E4F774]">
+              <Package strokeWidth={1.6} className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
-              <h1 className="text-[20px] font-bold tracking-[-0.02em] text-[var(--text-primary)]">
-                Owner Admin Inventory Control (Add &amp; Minus Stock)
-              </h1>
-              <p className="tabular-nums text-[13px] font-medium text-[var(--text-secondary)]">
-                {counts.all} medicines · {counts.high} High Stock · {counts.low}{" "}
-                Low Stock · {counts.out} Out of Stock
+              <h2 className="text-[18px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
+                Live Stock Ledger
+              </h2>
+              <p className="tabular-nums text-[13px] font-normal text-[var(--text-secondary)]">
+                {counts.all} medicines · {counts.high} high · {counts.low} low ·{" "}
+                {counts.out} out of stock
               </p>
             </div>
           </div>
@@ -511,10 +508,10 @@ export function LiveStockWorkspace({
             <button
               type="button"
               onClick={() => setBulkDialogOpen(true)}
-              className="tactile-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-[#141519] bg-[#E4F774] px-4 text-[13px] font-extrabold text-[#141519] shadow-[var(--shadow-beautiful-sm)] hover:brightness-97"
+              className="tactile-press inline-flex min-h-[40px] items-center justify-center gap-2 rounded-[10px] border border-[#141519] bg-[#E4F774] px-4 text-[13px] font-semibold text-[#141519] hover:brightness-97"
             >
-              <Sparkles
-                strokeWidth={1.9}
+              <PackagePlus
+                strokeWidth={1.6}
                 className="h-4 w-4 shrink-0"
                 aria-hidden="true"
               />
@@ -524,20 +521,20 @@ export function LiveStockWorkspace({
             <button
               type="button"
               onClick={handleDownloadStockCsv}
-              className="tactile-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-slate-900/12 bg-white px-4 text-[13px] font-bold text-[#141519] shadow-[var(--shadow-beautiful-sm)] hover:bg-[#E4F774]"
+              className="tactile-press inline-flex min-h-[40px] items-center justify-center gap-2 rounded-[10px] border border-slate-900/12 bg-white px-4 text-[13px] font-medium text-[#141519] hover:bg-[#F2F3F0]"
             >
               <Download
-                strokeWidth={1.9}
+                strokeWidth={1.6}
                 className="h-4 w-4 shrink-0"
                 aria-hidden="true"
               />
-              <span>Download Stock CSV</span>
+              <span>Export CSV</span>
             </button>
 
             <button
               type="button"
               onClick={handleOpenAdd}
-              className="tactile-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[#141519] px-4 text-[14px] font-semibold text-white shadow-[var(--shadow-beautiful-sm)] hover:bg-[#272932]"
+              className="tactile-press inline-flex min-h-[40px] items-center justify-center gap-2 rounded-[10px] bg-[#141519] px-4 text-[13px] font-medium text-white hover:bg-[#272932]"
             >
               <PackagePlus
                 strokeWidth={1.9}

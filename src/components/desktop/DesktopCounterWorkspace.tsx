@@ -1234,10 +1234,10 @@ export function DesktopCounterWorkspace({
                       <AlertTriangle className="h-4 w-4" aria-hidden="true" />
                     </div>
                     <div>
-                      <div className="text-[14px] font-extrabold text-rose-950">
+                      <div className="text-[14px] font-semibold text-rose-950">
                         {shortfallAlert.shortfallUnits === 1
-                          ? `⚠️ 1 Goli (Unit) Kam Hai — Stock Shortfall on ${shortfallAlert.medicineName}!`
-                          : `⚠️ ${shortfallAlert.shortfallUnits} Goliyan (Units) Kam Hain — Stock Shortfall on ${shortfallAlert.medicineName}!`}
+                          ? `1 Goli (Unit) Kam Hai — Stock Shortfall on ${shortfallAlert.medicineName}`
+                          : `${shortfallAlert.shortfallUnits} Goliyan (Units) Kam Hain — Stock Shortfall on ${shortfallAlert.medicineName}`}
                       </div>
                       <p className="mt-0.5 text-[13px] font-semibold text-rose-900">
                         Customer asked for{" "}

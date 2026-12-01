@@ -223,24 +223,24 @@ export function OwnerMobileAdminApp({
                   <span>Lock</span>
                 </button>
               ) : null}
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-0.5 text-[10px] font-extrabold text-[#E4F774]">
+              <span className="inline-flex items-center gap-1.5 rounded-[8px] bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-[#E4F774]">
                 <span
                   aria-hidden="true"
                   className={`h-1.5 w-1.5 rounded-full ${
                     syncStatus === "live" ? "bg-[#E4F774]" : "bg-amber-400"
                   }`}
                 />
-                {syncStatus === "live" ? "LIVE COUNTER SYNC" : "OFFLINE CACHE"}
+                {syncStatus === "live" ? "Live counter sync" : "Offline cache"}
               </span>
             </div>
           </div>
 
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-[18px] font-extrabold tracking-tight text-white">
+              <h2 className="text-[18px] font-semibold tracking-tight text-white">
                 Owner Stock &amp; Sales
               </h2>
-              <p className="text-[11px] font-medium text-white/70">
+              <p className="text-[12px] font-normal text-white/70">
                 Real-time inventory from Counter Desktop PC
               </p>
             </div>
@@ -248,7 +248,7 @@ export function OwnerMobileAdminApp({
               <button
                 type="button"
                 onClick={() => setBulkDialogOpen(true)}
-                className="tactile-press inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[#E4F774]/40 bg-white/10 px-2.5 text-[11px] font-extrabold text-[#E4F774] hover:bg-white/20"
+                className="tactile-press inline-flex min-h-[36px] items-center gap-1 rounded-[10px] border border-[#E4F774]/40 bg-white/10 px-2.5 text-[11px] font-semibold text-[#E4F774] hover:bg-white/20"
               >
                 <PackagePlus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Bulk Box</span>
@@ -259,7 +259,7 @@ export function OwnerMobileAdminApp({
                   setEditingMedicine(null);
                   setDialogOpen(true);
                 }}
-                className="tactile-press inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[#E4F774] px-3 text-[12px] font-extrabold text-[#141519]"
+                className="tactile-press inline-flex min-h-[36px] items-center gap-1 rounded-[10px] bg-[#E4F774] px-3 text-[12px] font-semibold text-[#141519]"
               >
                 <PackagePlus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>+ Add Item</span>
@@ -273,30 +273,30 @@ export function OwnerMobileAdminApp({
               type="button"
               aria-pressed={mobileTab === "high"}
               onClick={() => setMobileTab("high")}
-              className={`tactile-press flex flex-col rounded-[14px] p-2.5 text-left transition-all ${
+              className={`tactile-press flex flex-col rounded-[12px] p-2.5 text-left transition-colors ${
                 mobileTab === "high"
-                  ? "bg-[#E4F774] text-[#141519] shadow-sm ring-2 ring-[#E4F774]/45"
+                  ? "bg-[#E4F774] text-[#141519] ring-1 ring-[#E4F774]/45"
                   : "bg-white/10 text-white hover:bg-white/15"
               }`}
             >
               <span
-                className={`text-[10px] font-extrabold uppercase ${
+                className={`text-[11px] font-medium ${
                   mobileTab === "high" ? "text-[#141519]" : "text-emerald-300"
                 }`}
               >
-                High Stock
+                High stock
               </span>
               <span
-                className={`mt-0.5 tabular-nums text-[18px] font-extrabold ${
+                className={`mt-0.5 tabular-nums text-[20px] font-semibold ${
                   mobileTab === "high" ? "text-[#141519]" : "text-white"
                 }`}
               >
                 {stats.high}
               </span>
               <span
-                className={`text-[10px] ${
+                className={`text-[11px] ${
                   mobileTab === "high"
-                    ? "font-bold text-[#141519]/85"
+                    ? "font-medium text-[#141519]/85"
                     : "text-white/65"
                 }`}
               >
@@ -308,30 +308,30 @@ export function OwnerMobileAdminApp({
               type="button"
               aria-pressed={mobileTab === "low"}
               onClick={() => setMobileTab("low")}
-              className={`tactile-press flex flex-col rounded-[14px] p-2.5 text-left transition-all ${
+              className={`tactile-press flex flex-col rounded-[12px] p-2.5 text-left transition-colors ${
                 mobileTab === "low"
-                  ? "bg-[#E4F774] text-[#141519] shadow-sm ring-2 ring-[#E4F774]/45"
+                  ? "bg-[#E4F774] text-[#141519] ring-1 ring-[#E4F774]/45"
                   : "bg-white/10 text-white hover:bg-white/15"
               }`}
             >
               <span
-                className={`text-[10px] font-extrabold uppercase ${
+                className={`text-[11px] font-medium ${
                   mobileTab === "low" ? "text-[#141519]" : "text-amber-300"
                 }`}
               >
                 Low / Out
               </span>
               <span
-                className={`mt-0.5 tabular-nums text-[18px] font-extrabold ${
+                className={`mt-0.5 tabular-nums text-[20px] font-semibold ${
                   mobileTab === "low" ? "text-[#141519]" : "text-white"
                 }`}
               >
                 {stats.lowAndOut}
               </span>
               <span
-                className={`text-[10px] ${
+                className={`text-[11px] ${
                   mobileTab === "low"
-                    ? "font-bold text-[#141519]/85"
+                    ? "font-medium text-[#141519]/85"
                     : "text-white/65"
                 }`}
               >
@@ -343,21 +343,21 @@ export function OwnerMobileAdminApp({
               type="button"
               aria-pressed={mobileTab === "bills"}
               onClick={() => setMobileTab("bills")}
-              className={`tactile-press flex flex-col rounded-[14px] p-2.5 text-left transition-all ${
+              className={`tactile-press flex flex-col rounded-[12px] p-2.5 text-left transition-colors ${
                 mobileTab === "bills"
-                  ? "bg-[#E4F774] text-[#141519] shadow-sm ring-2 ring-[#E4F774]/45"
+                  ? "bg-[#E4F774] text-[#141519] ring-1 ring-[#E4F774]/45"
                   : "bg-white/10 text-white hover:bg-white/15"
               }`}
             >
               <span
-                className={`text-[10px] font-extrabold uppercase ${
+                className={`text-[11px] font-medium ${
                   mobileTab === "bills" ? "text-[#141519]" : "text-[#E4F774]"
                 }`}
               >
                 Counter Sale
               </span>
               <span
-                className={`mt-0.5 truncate tabular-nums text-[14px] font-extrabold ${
+                className={`mt-0.5 truncate tabular-nums text-[15px] font-semibold ${
                   mobileTab === "bills" ? "text-[#141519]" : "text-white"
                 }`}
               >
@@ -456,8 +456,8 @@ export function OwnerMobileAdminApp({
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search stock on mobile (e.g. Brufen)…"
-                className="h-9 w-full rounded-full border border-slate-900/12 bg-[#F4F6F2] pl-9 pr-8 text-[13px] font-semibold text-[#141519] focus:border-[#141519] focus:bg-white focus:outline-none"
+                placeholder="Search medicines…"
+                className="h-9 w-full rounded-[10px] border border-slate-900/12 bg-[#F4F6F2] pl-9 pr-8 text-[13px] font-medium text-[#141519] focus:border-[#141519] focus:bg-white focus:outline-none"
               />
               {searchQuery ? (
                 <button

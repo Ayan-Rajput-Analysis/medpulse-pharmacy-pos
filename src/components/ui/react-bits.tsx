@@ -175,22 +175,11 @@ export function LivePulseBadge({
       ? "bg-sky-500"
       : "bg-[var(--status-amber)]";
 
-  const ringBg = isLive
-    ? "bg-[#16A34A]/60"
-    : isConnecting
-      ? "bg-sky-400/60"
-      : "bg-amber-400/50";
-
   return (
     <span
-      className={`inline-flex items-center gap-2 rounded-full border border-slate-900/10 bg-white/90 px-2.5 py-0.5 text-[12px] font-semibold text-[#141519] shadow-2xs ${className}`}
+      className={`inline-flex items-center gap-2 rounded-[8px] border border-slate-900/10 bg-white/95 px-2.5 py-0.5 text-[12px] font-medium text-[#141519] ${className}`}
     >
       <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
-        {isLive || isConnecting ? (
-          <span
-            className={`absolute inline-flex h-full w-full animate-ping rounded-full motion-reduce:hidden ${ringBg}`}
-          />
-        ) : null}
         <span
           className={`relative inline-flex h-2 w-2 rounded-full ${dotBg}`}
         />

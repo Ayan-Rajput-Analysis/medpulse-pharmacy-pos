@@ -13,7 +13,6 @@ import {
   Plus,
   RotateCcw,
   Smartphone,
-  Sparkles,
 } from "lucide-react";
 import { MotionConfig, motion } from "motion/react";
 import { LivePulseBadge } from "@/components/ui/react-bits";
@@ -266,40 +265,25 @@ export function AppHeader({
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[24px] font-bold leading-[1.18] tracking-[-0.03em] text-[#141519] sm:text-[30px]">
-            <span>Owner</span>
-            <span
-              aria-hidden="true"
-              className="inline-flex h-8 w-10 items-center justify-center rounded-full border border-slate-900/10 bg-[#F2F3F0] text-[#141519] shadow-2xs"
-            >
-              <HeartPulse className="h-4 w-4" strokeWidth={2} />
-            </span>
-            <span>Live Stock</span>
-            <span>and</span>
-            <span
-              aria-hidden="true"
-              className="inline-flex h-8 w-11 items-center justify-center rounded-full bg-[#E4F774] text-[#141519] shadow-2xs"
-            >
-              <Sparkles className="h-4 w-4" strokeWidth={2} />
-            </span>
-            <span>Admin Control</span>
-          </div>
+          <h1 className="text-[24px] font-semibold leading-[1.15] tracking-[-0.02em] text-[#141519] sm:text-[28px]">
+            Inventory &amp; Counter Ledger
+          </h1>
         </div>
 
         {/* Right Controls: Web vs Mobile Admin App Toggle + Workspace Tabs + KPIs */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Phase 3 Web Portal vs Owner Mobile App Mode Switcher */}
           {onAdminDeviceModeChange ? (
             <div
               role="group"
               aria-label="Admin Portal View Mode"
-              className="inline-flex items-center gap-1 rounded-full border border-slate-900/12 bg-[#141519] p-1"
+              className="inline-flex items-center gap-1 rounded-[12px] border border-slate-900/12 bg-[#141519] p-1"
             >
               <button
                 type="button"
                 onClick={() => onAdminDeviceModeChange("web")}
                 aria-pressed={adminDeviceMode === "web"}
-                className={`tactile-press inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 text-[12px] font-extrabold ${
+                className={`tactile-press inline-flex min-h-[36px] items-center gap-1.5 rounded-[8px] px-3 text-[12px] font-semibold ${
                   adminDeviceMode === "web"
                     ? "bg-[#E4F774] text-[#141519]"
                     : "text-white/80 hover:text-white"
@@ -312,7 +296,7 @@ export function AppHeader({
                 type="button"
                 onClick={() => onAdminDeviceModeChange("mobile")}
                 aria-pressed={adminDeviceMode === "mobile"}
-                className={`tactile-press inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 text-[12px] font-extrabold ${
+                className={`tactile-press inline-flex min-h-[36px] items-center gap-1.5 rounded-[8px] px-3 text-[12px] font-semibold ${
                   adminDeviceMode === "mobile"
                     ? "bg-[#E4F774] text-[#141519]"
                     : "text-white/80 hover:text-white"
@@ -327,7 +311,7 @@ export function AppHeader({
           {/* Accessible Workspace Tab Pills */}
           <nav
             aria-label="Workspace view switcher"
-            className="flex items-center gap-1.5 rounded-full bg-[#F2F3F0] p-1"
+            className="flex items-center gap-1 rounded-[12px] bg-[#F2F3F0] p-1"
           >
             {NAV_TABS.map((tab) => {
               const Icon = tab.icon;
@@ -338,15 +322,15 @@ export function AppHeader({
                   type="button"
                   onClick={() => onTabChange(tab.id)}
                   aria-current={isActive ? "page" : undefined}
-                  className={`tactile-press inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors ${
+                  className={`tactile-press inline-flex min-h-[38px] items-center gap-1.5 rounded-[8px] px-3.5 text-[13px] font-medium transition-colors ${
                     isActive
-                      ? "bg-[#141519] text-white shadow-xs"
+                      ? "bg-[#141519] text-white"
                       : "text-[#272932] hover:bg-white/80 hover:text-[#141519]"
                   }`}
                 >
                   <Icon
                     aria-hidden="true"
-                    strokeWidth={1.9}
+                    strokeWidth={1.75}
                     className={`h-3.5 w-3.5 ${
                       isActive ? "text-[#E4F774]" : "text-[var(--text-secondary)]"
                     }`}
@@ -358,16 +342,16 @@ export function AppHeader({
           </nav>
 
           {/* Today's Sales KPI Pill */}
-          <div className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-slate-900/10 bg-white px-3.5 shadow-2xs">
+          <div className="inline-flex min-h-[42px] items-center gap-2 rounded-[10px] border border-slate-900/10 bg-white px-3.5">
             <Banknote
-              strokeWidth={1.85}
+              strokeWidth={1.75}
               className="h-4 w-4 shrink-0 text-[#141519]"
               aria-hidden="true"
             />
             <span className="text-[12px] font-medium text-[var(--text-secondary)]">
               Today<span className="sr-only">&apos;s sales</span>
             </span>
-            <span className="tabular-nums text-[14px] font-bold text-[#141519]">
+            <span className="tabular-nums text-[14px] font-semibold text-[#141519]">
               {formatRs(todaySalesRs)}
             </span>
           </div>
@@ -377,7 +361,7 @@ export function AppHeader({
             type="button"
             onClick={onLowStockClick}
             title="View low and out-of-stock medicines"
-            className={`tactile-press inline-flex min-h-[44px] items-center gap-2 rounded-full border px-3.5 text-[13px] font-semibold ${
+            className={`tactile-press inline-flex min-h-[42px] items-center gap-2 rounded-[10px] border px-3.5 text-[13px] font-medium ${
               hasLowStock
                 ? "border-[#141519]/15 bg-[#E4F774] text-[#141519] hover:brightness-97"
                 : "border-slate-900/10 bg-[#F2F3F0] text-[#141519]"
@@ -385,32 +369,32 @@ export function AppHeader({
           >
             {hasLowStock ? (
               <AlertTriangle
-                strokeWidth={2}
+                strokeWidth={1.75}
                 className="h-4 w-4 shrink-0 text-[#141519]"
                 aria-hidden="true"
               />
             ) : (
               <CheckCircle2
-                strokeWidth={2}
+                strokeWidth={1.75}
                 className="h-4 w-4 shrink-0 text-[#16A34A]"
                 aria-hidden="true"
               />
             )}
-            <span className="tabular-nums font-bold">{lowStockCount}</span>
+            <span className="tabular-nums font-semibold">{lowStockCount}</span>
             <span>
               Low Stock<span className="sr-only"> medicines</span>
             </span>
           </button>
 
-          {/* Reset Demo Pill Button */}
+          {/* Reset Demo Button */}
           <button
             type="button"
             onClick={onResetDemo}
             disabled={!onResetDemo || isResetting}
-            className="tactile-press inline-flex min-h-[44px] items-center gap-2 rounded-full border border-slate-900/10 bg-white px-3.5 text-[13px] font-semibold text-[#141519] shadow-2xs hover:bg-[#F2F3F0] disabled:cursor-not-allowed disabled:opacity-55"
+            className="tactile-press inline-flex min-h-[42px] items-center gap-2 rounded-[10px] border border-slate-900/10 bg-white px-3.5 text-[13px] font-medium text-[#141519] hover:bg-[#F2F3F0] disabled:cursor-not-allowed disabled:opacity-55"
           >
             <RotateCcw
-              strokeWidth={1.85}
+              strokeWidth={1.75}
               className={`h-4 w-4 shrink-0 ${isResetting ? "animate-spin" : ""}`}
               aria-hidden="true"
             />
@@ -422,7 +406,7 @@ export function AppHeader({
             <button
               type="button"
               onClick={onConnectPhoneClick}
-              className="tactile-press inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[#141519] bg-white px-3.5 text-[13px] font-extrabold text-[#141519] shadow-2xs hover:bg-[#E4F774]"
+              className="tactile-press inline-flex min-h-[42px] items-center gap-2 rounded-[10px] border border-[#141519]/20 bg-white px-3.5 text-[13px] font-semibold text-[#141519] hover:bg-[#E4F774]"
             >
               <Smartphone className="h-4 w-4 shrink-0 text-[#16A34A]" aria-hidden="true" />
               <span>Download Owner App (APK)</span>
@@ -435,31 +419,31 @@ export function AppHeader({
               onClick={onLockAdminClick}
               aria-label="Lock Admin Portal"
               title="Lock Owner Admin Portal with 4-digit PIN"
-              className="tactile-press inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-900/12 bg-white/95 px-3.5 text-[13px] font-bold text-[#141519] shadow-2xs hover:border-rose-500/40 hover:bg-rose-50 hover:text-rose-800"
+              className="tactile-press inline-flex min-h-[42px] items-center gap-1.5 rounded-[10px] border border-slate-900/12 bg-white px-3.5 text-[13px] font-medium text-[#141519] hover:border-rose-500/40 hover:bg-rose-50 hover:text-rose-800"
             >
               <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Lock Admin</span>
             </button>
           ) : null}
 
-          {/* Phase 2 Desktop Counter POS Pill CTA */}
+          {/* Phase 2 Desktop Counter POS CTA */}
           <Link
             href="/desktop"
-            className="tactile-press inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[#141519] bg-[#E4F774] px-4 text-[13px] font-extrabold text-[#141519] shadow-2xs hover:brightness-97"
+            className="tactile-press inline-flex min-h-[42px] items-center gap-2 rounded-[10px] border border-[#141519] bg-[#E4F774] px-4 text-[13px] font-semibold text-[#141519] hover:brightness-97"
           >
             <Monitor className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Desktop Counter App</span>
           </Link>
 
-          {/* Dark Obsidian Pill CTA (Mirrors "+ Create a New Scenario" in Image 1) */}
+          {/* Dark Obsidian CTA */}
           {onQuickAddMedicineClick ? (
             <button
               type="button"
               onClick={onQuickAddMedicineClick}
-              className="tactile-press hidden min-h-[44px] items-center gap-2 rounded-full bg-[#141519] px-4 text-[13px] font-semibold text-white shadow-sm hover:bg-[#23252D] sm:inline-flex"
+              className="tactile-press hidden min-h-[42px] items-center gap-2 rounded-[10px] bg-[#141519] px-4 text-[13px] font-medium text-white hover:bg-[#23252D] sm:inline-flex"
             >
               <Plus
-                strokeWidth={2.2}
+                strokeWidth={2}
                 className="h-4 w-4 text-[#E4F774]"
                 aria-hidden="true"
               />
