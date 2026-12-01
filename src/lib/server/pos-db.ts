@@ -1,4 +1,5 @@
 import { promises as fs } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import {
   applyRestockToMedicine,
@@ -49,6 +50,9 @@ function getGlobalState(): MedPulseGlobalState {
 export function getDatabaseFilePath(): string {
   const override = process.env.MEDPULSE_DB_PATH?.trim();
   if (override) return path.resolve(override);
+  if (process.env.VERCEL) {
+    return path.join(os.tmpdir(), "medpulse-data", "medpulse-db.json");
+  }
   return path.join(process.cwd(), "data", "medpulse-db.json");
 }
 

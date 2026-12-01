@@ -48,7 +48,20 @@ export async function GET(request: Request) {
         } catch {
           cleanup();
         }
-      }, 20_000);
+      }, 15_000);
+
+      // On Vercel serverless, close stream cleanly before function timeout so EventSource reconnects without 504 errors
+      if (process.env.VERCEL) {
+        setTimeout(() => {
+          if (closed) return;
+          cleanup();
+          try {
+            controller.close();
+          } catch {
+            // Stream already closed
+          }
+        }, 45_000);
+      }
 
       request.signal.addEventListener("abort", cleanup, { once: true });
     },
